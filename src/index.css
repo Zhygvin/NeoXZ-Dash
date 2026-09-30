@@ -1,0 +1,92 @@
+@import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+:root {
+  --bg: #050505;
+  --ink: #f0f0f0;
+  --accent: #ff0055;
+  --accent-dim: rgba(255, 0, 85, 0.1);
+  --border: rgba(255, 255, 255, 0.15);
+}
+
+@theme {
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "DotGothic16", monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.grid-bg {
+  position: fixed;
+  inset: 0;
+  background-image: 
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(to right, var(--border) 1px, transparent 1px);
+  background-size: 80px 80px;
+  z-index: 0;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.chip-logo {
+  display: inline-block;
+  padding: 24px;
+  border: 3px solid var(--accent);
+  background: var(--accent-dim);
+  box-shadow: 12px 12px 0px var(--accent);
+}
+
+.sys-tag {
+  font-family: 'Geist Mono', monospace;
+  font-size: 0.65rem;
+  color: var(--accent);
+  background: var(--accent-dim);
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  display: inline-block;
+}
+
+.auth-block {
+  background: #111111;
+  border: 1px solid var(--border);
+  position: relative;
+}
+
+.auth-block::before {
+  content: "[ AUTHORIZATION_REQUIRED ]";
+  position: absolute;
+  top: -10px;
+  right: 20px;
+  background: #111111;
+  padding: 0 10px;
+  font-family: 'Geist Mono', monospace;
+  font-size: 10px;
+  color: var(--accent);
+}
+
+.font-display {
+  font-family: 'DotGothic16', sans-serif;
+}
+
+.glass-panel {
+  background: rgba(17, 17, 17, 0.7);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.data-row {
+  transition: background 0.2s ease, color 0.2s ease;
+  cursor: pointer;
+}
+
+.data-row:hover {
+  background: #1a1a1a;
+}

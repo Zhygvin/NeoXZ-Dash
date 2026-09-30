@@ -1,0 +1,318 @@
+{
+  "entities": {
+    "metric": {
+      "title": "Metric",
+      "description": "System and request performance metrics log",
+      "type": "object",
+      "properties": {
+        "requests": { "type": "integer" },
+        "compute": { "type": "number" },
+        "nodes": { "type": "integer" },
+        "latency": { "type": "integer" },
+        "traffic": { "type": "integer" },
+        "load": { "type": "number" }
+      },
+      "required": ["requests", "compute", "nodes", "latency", "traffic", "load"]
+    },
+    "event": {
+      "title": "Event",
+      "description": "System audit trail event log entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string" },
+        "time": { "type": "string", "format": "date-time" },
+        "user": { "type": "string" }
+      },
+      "required": ["id", "type", "status", "time", "user"]
+    },
+    "mayaTransaction": {
+      "title": "MayaTransaction",
+      "description": "Financial ledger sync record for Maya transactions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string" },
+        "ref": { "type": "string" },
+        "time": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "amount", "currency", "status", "ref", "time"]
+    },
+    "amdProfile": {
+      "title": "AmdProfile",
+      "description": "Synchronized AMD developer cluster identity profile",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "developerId": { "type": "string" },
+        "level": { "type": "string" },
+        "reputation": { "type": "string" },
+        "primaryGpu": { "type": "string" },
+        "ingestedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "developerId", "level", "reputation", "primaryGpu", "ingestedAt"]
+    },
+    "businessEmail": {
+      "title": "BusinessEmail",
+      "description": "Ingested business email address routing configuration",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "domain": { "type": "string" },
+        "status": { "type": "string" },
+        "ingestedAt": { "type": "string", "format": "date-time" },
+        "owner": { "type": "string" }
+      },
+      "required": ["email", "domain", "status", "ingestedAt", "owner"]
+    },
+    "ibmQuantumConfig": {
+      "title": "IBMQuantumConfig",
+      "description": "IBM Quantum Cloud hardware integration node configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "quantumUrl": { "type": "string" },
+        "apiToken": { "type": "string" },
+        "hubGroupProject": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" },
+        "description": { "type": "string" },
+        "selectedBackend": { "type": "string" }
+      },
+      "required": ["id", "name", "quantumUrl", "apiToken", "hubGroupProject", "createdAt", "status", "description", "selectedBackend"]
+    },
+    "bindplaneConfig": {
+      "title": "BindplaneConfig",
+      "description": "Bindplane OpenTelemetry collector pipeline configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "ingestUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" },
+        "description": { "type": "string" },
+        "revision": { "type": "integer" }
+      },
+      "required": ["id", "name", "ingestUrl", "createdAt", "status", "description", "revision"]
+    },
+    "notificationPreference": {
+      "title": "NotificationPreference",
+      "description": "User push notification and category delivery preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "pushEnabled": { "type": "boolean" },
+        "soundEnabled": { "type": "boolean" },
+        "toastsEnabled": { "type": "boolean" },
+        "importantEvents": { "type": "boolean" },
+        "newFeatures": { "type": "boolean" },
+        "recommendations": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "pushEnabled", "soundEnabled", "toastsEnabled", "importantEvents", "newFeatures", "recommendations", "updatedAt"]
+    },
+    "appNotification": {
+      "title": "AppNotification",
+      "description": "Push and in-app system notification record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "linkTab": { "type": "string" },
+        "actionLabel": { "type": "string" }
+      },
+      "required": ["id", "userId", "title", "message", "category", "read", "timestamp"]
+    },
+    "billingReceipt": {
+      "title": "BillingReceipt",
+      "description": "Ingested paid receipt and regulatory billing compliance record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fileName": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "ingestedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" },
+        "payer": { "type": "string" },
+        "payerEmail": { "type": "string" },
+        "merchant": { "type": "string" },
+        "gateway": { "type": "string" },
+        "dssHandshakeNode": { "type": "string" },
+        "dssHash": { "type": "string" },
+        "complianceStatus": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "proofUrl": { "type": "string" }
+      },
+      "required": ["id", "fileName", "invoiceNumber", "amount", "currency", "paidAt", "ingestedAt", "status", "payer", "payerEmail", "merchant", "gateway", "complianceStatus"]
+    },
+    "jotformDeployment": {
+      "title": "JotformDeployment",
+      "description": "Autonomous Jotform AI app builder deployment status and mapping record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "appName": { "type": "string" },
+        "username": { "type": "string" },
+        "jotformAppUrl": { "type": "string" },
+        "deployedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" },
+        "version": { "type": "string" },
+        "liveDomain": { "type": "string" },
+        "connectedForms": { "type": "integer" },
+        "syncedRoutes": { "type": "array", "items": { "type": "string" } },
+        "productionReady": { "type": "boolean" }
+      },
+      "required": ["id", "appName", "username", "jotformAppUrl", "deployedAt", "status", "version", "productionReady"]
+    },
+    "synthidAsset": {
+      "title": "SynthidAsset",
+      "description": "SynthID watermarked and synchronized digital asset or identity document for NEOXZ Engineering Inc.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "modality": { "type": "string", "enum": ["text", "image", "audio", "video", "code", "document"] },
+        "platform": { "type": "string" },
+        "owner": { "type": "string" },
+        "authorIdentity": { "type": "string" },
+        "watermarkSeed": { "type": "string" },
+        "synthidHash": { "type": "string" },
+        "status": { "type": "string" },
+        "confidenceScore": { "type": "number" },
+        "detectedWatermark": { "type": "boolean" },
+        "tamperProof": { "type": "boolean" },
+        "crossPlatformUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastSyncAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "modality", "platform", "owner", "watermarkSeed", "synthidHash", "status", "confidenceScore", "detectedWatermark"]
+    },
+    "synthidVerification": {
+      "title": "SynthidVerification",
+      "description": "SynthID verification scan and provenance audit result",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "assetId": { "type": "string" },
+        "verifiedBy": { "type": "string" },
+        "modality": { "type": "string" },
+        "confidence": { "type": "number" },
+        "detectionMethod": { "type": "string" },
+        "sovereignSignature": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "assetId", "verifiedBy", "modality", "confidence", "detectionMethod", "timestamp", "status"]
+    },
+    "ibmBobConfig": {
+      "title": "IbmBobConfig",
+      "description": "IBM Bob AI IDE integration and unified agent harness configuration under neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "email": { "type": "string" },
+        "username": { "type": "string" },
+        "version": { "type": "string" },
+        "activeMode": { "type": "string" },
+        "activeModel": { "type": "string" },
+        "status": { "type": "string" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "username", "version", "activeMode", "activeModel", "status", "lastSyncedAt"]
+    },
+    "mintlifyPage": {
+      "title": "MintlifyPage",
+      "description": "Mintlify MDX documentation page and API reference specification",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "group": { "type": "string" },
+        "tab": { "type": "string" },
+        "category": { "type": "string" },
+        "contentMdx": { "type": "string" },
+        "lastUpdated": { "type": "string", "format": "date-time" },
+        "author": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["slug", "title", "group", "contentMdx", "lastUpdated", "author", "status"]
+    }
+  },
+  "firestore": {
+    "metrics/current": {
+      "schema": "metric",
+      "description": "Singleton storing the latest aggregated performance metrics"
+    },
+    "events/{eventId}": {
+      "schema": "event",
+      "description": "Collection of system events and execution records"
+    },
+    "mayaTransactions/{txnId}": {
+      "schema": "mayaTransaction",
+      "description": "Collection of synced or simulated Maya payment ledger logs"
+    },
+    "billingReceipts/{receiptId}": {
+      "schema": "billingReceipt",
+      "description": "Collection of ingested paid receipts and compliance records"
+    },
+    "amdProfiles/{userId}": {
+      "schema": "amdProfile",
+      "description": "Users linked AMD developer profiles for hardware storage integrations"
+    },
+    "businessEmails/{emailId}": {
+      "schema": "businessEmail",
+      "description": "Collection of ingested business email routing profiles"
+    },
+    "ibmQuantumConfigs/{configId}": {
+      "schema": "ibmQuantumConfig",
+      "description": "Collection of ingested IBM Quantum cloud integration instances"
+    },
+    "bindplaneConfigs/{configId}": {
+      "schema": "bindplaneConfig",
+      "description": "Collection of Bindplane OTel observability pipeline configs"
+    },
+    "notificationPreferences/{userId}": {
+      "schema": "notificationPreference",
+      "description": "User notification delivery settings and category preferences"
+    },
+    "notifications/{notificationId}": {
+      "schema": "appNotification",
+      "description": "Collection of push and in-app alerts for users"
+    },
+    "jotformDeployments/{deploymentId}": {
+      "schema": "jotformDeployment",
+      "description": "Collection of autonomous Jotform AI app builder deployment records"
+    },
+    "synthidAssets/{assetId}": {
+      "schema": "synthidAsset",
+      "description": "Collection of SynthID watermarked documents and assets for Neil Rubio Balog / NEOXZ"
+    },
+    "synthidVerifications/{verifyId}": {
+      "schema": "synthidVerification",
+      "description": "Audit verification logs and scan results for SynthID watermarked artifacts"
+    },
+    "ibmBobConfigs/{configId}": {
+      "schema": "ibmBobConfig",
+      "description": "Collection of IBM Bob AI IDE account configs and preferences"
+    },
+    "mintlifyPages/{pageId}": {
+      "schema": "mintlifyPage",
+      "description": "Collection of authored Mintlify MDX documentation pages"
+    }
+  }
+}
