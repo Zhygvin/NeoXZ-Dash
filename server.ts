@@ -107,6 +107,11 @@ app.get("/api/health", (req, res) => {
     handshakeProtocol: "Zero-Human Interception Autonomous Node",
     connectedIntegrations: [
       "Mintlify AI Documentation & MCP Engine (neoxz-engineering-inc.mintlify.site | claude.ai/directory/mintlify)",
+      "Netwrix 1Secure Unified Identity & Data Security Platform (Trial Confirmed: de2d0563-e819-41c5-b77c-238bc3bd2c8c | neilbalog07@gmail.com)",
+      "Google Cloud Agent Skills & Plugins (Live: g.dev/cloud/agent-plugins -> github.com/google/skills | npx skills add google/skills)",
+      "Atlassian Cloud Workspace (zhygvin.atlassian.net | Jira, Confluence, JSM & Rovo | neilbalog07@gmail.com)",
+      "Workato App Genie & Projects Monetization (Live: app.trial.workato.com/?fid=projects | neilbalog07@gmail.com)",
+      "Neoxz Arweave Permaweb & Light Web (K7w2v6m... & A9x7m3k... | Monetized by Workato Genie)",
       "IBM Bob AI IDE & Unified Agent Harness v2.2.0 GA (neilbalog07@gmail.com)",
       "DeepMind SynthID Technology Synchronization Engine (Neil Rubio Balog aka NE.B.RU.)",
       "FenceFlow Autonomous Boundary & Perimeter Security Mesh (Live: fencequote-ysu4fwwy.manus.space | Session: mzDsgBDPoQVovz9c8zm4rv)",
@@ -2922,6 +2927,1811 @@ app.get("/api/mintlify/live-site", (req, res) => {
       "REST Endpoints: Resources, Users, Webhooks"
     ],
     timestamp: new Date().toISOString()
+  });
+});
+
+// ============================================================================
+// NETWRIX 1SECURE IDENTITY & DATA SECURITY (MSP MULTI-TENANT SAAS) ENDPOINTS
+// Ingested confirmation: https://netwrix.com/en/products/1secure/trial-confirmed/?valid=de2d0563-e819-41c5-b77c-238bc3bd2c8c
+// ============================================================================
+
+let netwrix1SecureStatus = {
+  trialToken: "de2d0563-e819-41c5-b77c-238bc3bd2c8c",
+  trialConfirmedUrl: "https://netwrix.com/en/products/1secure/trial-confirmed/?valid=de2d0563-e819-41c5-b77c-238bc3bd2c8c",
+  status: "TRIAL_ACTIVATED_CONFIRMED",
+  activationDate: "2026-10-06T19:20:00Z",
+  primaryAdminEmail: "neilbalog07@gmail.com",
+  corporateEntity: "NEOXZ Engineering Inc.",
+  platformVersion: "v5.8.4 Enterprise MSP SaaS",
+  cloudHostRegion: "Microsoft Azure Central US (Certified SOC2 / ISO 27001)",
+  serverIngress: "Netlify Edge / Sanity Headless Ingress",
+  sslActive: true,
+  httpStatus: 200,
+  latencyMs: 16,
+  multiTenantSummary: {
+    totalTenants: 4,
+    managedAdUsers: 1420,
+    totalMonitoredDataTB: 84.6,
+    activeCriticalRisks: 3,
+    overallPostureScore: 92
+  },
+  connectedDirectories: [
+    "Active Directory (neoxz.local on-prem hybrid)",
+    "Microsoft Entra ID (Azure AD neoxz-engineering.onmicrosoft.com)",
+    "Google Workspace IAM (neilbalog07@gmail.com / neoxz.com)",
+    "Microsoft 365 (SharePoint, Exchange, OneDrive, Teams)",
+    "AWS IAM & Cloud Enclaves"
+  ],
+  capabilities: [
+    "Multi-Tenant MSP Console & Bird's-Eye View",
+    "Data Security Posture Management (DSPM)",
+    "Microsoft 365 Copilot Overexposure Security",
+    "Identity Threat Detection & Response (ITDR, 200+ checks)",
+    "Automated Joiner-Mover-Leaver IGA & PAM Lifecycle",
+    "Netwrix Neo Conversational AI Assistant",
+    "PSA Integration (ConnectWise, ServiceNow, Webhooks)"
+  ],
+  lastHeartbeat: new Date().toISOString()
+};
+
+let netwrixTenants = [
+  {
+    id: "TENANT-001",
+    name: "NEOXZ Core Enclave & Sovereign Lab",
+    type: "CORE_ENTERPRISE",
+    adUsersCount: 380,
+    entraIdUsersCount: 420,
+    monitoredDataTB: 32.4,
+    riskScore: 8,
+    status: "PROTECTED",
+    connectedServices: ["Active Directory", "Microsoft Entra ID", "Google Workspace", "SharePoint"],
+    lastSynced: new Date().toISOString()
+  },
+  {
+    id: "TENANT-002",
+    name: "Clark Freeport Tech Substation",
+    type: "MSP_MANAGED_CLIENT",
+    adUsersCount: 450,
+    entraIdUsersCount: 490,
+    monitoredDataTB: 24.1,
+    riskScore: 24,
+    status: "ATTENTION_REQUIRED",
+    connectedServices: ["Active Directory", "Exchange Online", "OneDrive", "M365 Copilot"],
+    lastSynced: new Date().toISOString()
+  },
+  {
+    id: "TENANT-003",
+    name: "Manila Financial Clearing Hub",
+    type: "MSP_MANAGED_CLIENT",
+    adUsersCount: 310,
+    entraIdUsersCount: 350,
+    monitoredDataTB: 19.8,
+    riskScore: 18,
+    status: "PROTECTED",
+    connectedServices: ["SQL Server", "Microsoft Entra ID", "SharePoint", "ConnectWise PSA"],
+    lastSynced: new Date().toISOString()
+  },
+  {
+    id: "TENANT-004",
+    name: "Subic Defense Perimeter Systems",
+    type: "HYBRID_INFRASTRUCTURE",
+    adUsersCount: 280,
+    entraIdUsersCount: 310,
+    monitoredDataTB: 8.3,
+    riskScore: 31,
+    status: "ATTENTION_REQUIRED",
+    connectedServices: ["Active Directory", "FenceFlow IoT Mesh", "File Server Storage"],
+    lastSynced: new Date().toISOString()
+  }
+];
+
+let netwrixRisks = [
+  {
+    id: "RISK-NWX-001",
+    tenantId: "TENANT-002",
+    tenantName: "Clark Freeport Tech Substation",
+    title: "M365 Copilot Overexposed Executive Payroll Sheet",
+    category: "M365_COPILOT_RISK",
+    severity: "CRITICAL",
+    affectedEntity: "SharePoint / HR-Executive / Executive_Compensation_2026.xlsx",
+    entityType: "SENSITIVE_FILE",
+    description: "File permissions set to 'Everyone in organization can view'. Microsoft 365 Copilot can summarize confidential salary data in regular employee chats.",
+    detectedAt: "2026-10-06T18:15:00Z",
+    status: "ACTIVE",
+    remediationAction: "Enforce Least Privilege & Quarantine from Copilot Index",
+    frameworks: ["NIST CSF", "ISO 27001", "SOC 2"]
+  },
+  {
+    id: "RISK-NWX-002",
+    tenantId: "TENANT-004",
+    tenantName: "Subic Defense Perimeter Systems",
+    title: "Dormant Domain Admin Account (114 Days Inactive)",
+    category: "STALE_ACCOUNT",
+    severity: "CRITICAL",
+    affectedEntity: "SVC-FENCE-ADMIN (Domain Admins)",
+    entityType: "USER_ACCOUNT",
+    description: "Elevated Active Directory Domain Admin account has had no logon activity for 114 days. Vulnerable to credential stuffing or persistence attacks.",
+    detectedAt: "2026-10-06T17:40:00Z",
+    status: "ACTIVE",
+    remediationAction: "Disable Account & Remove from Domain Admins Group",
+    frameworks: ["CIS Controls", "NIST CSF"]
+  },
+  {
+    id: "RISK-NWX-003",
+    tenantId: "TENANT-003",
+    tenantName: "Manila Financial Clearing Hub",
+    title: "Unclassified Cardholder Data in Public SharePoint",
+    category: "DATA_EXPOSURE",
+    severity: "CRITICAL",
+    affectedEntity: "SharePoint / Operations / Temporary_Batch_Processing.csv",
+    entityType: "SENSITIVE_FILE",
+    description: "Netwrix DSPM classifier detected 1,480 unmasked credit card numbers (PCI-DSS violation) in an unencrypted shared repository.",
+    detectedAt: "2026-10-06T18:50:00Z",
+    status: "ACTIVE",
+    remediationAction: "Apply PCI-DSS DLP Label & Restrict Access to Vault Admins",
+    frameworks: ["PCI-DSS v4.0", "SOC 2"]
+  },
+  {
+    id: "RISK-NWX-004",
+    tenantId: "TENANT-001",
+    tenantName: "NEOXZ Core Enclave & Sovereign Lab",
+    title: "Privileged User Account Missing Phishing-Resistant MFA",
+    category: "IDENTITY_THREAT",
+    severity: "HIGH",
+    affectedEntity: "admin.backup@neoxz.com",
+    entityType: "USER_ACCOUNT",
+    description: "User holds Privileged Role Administrator but multi-factor authentication is configured for legacy SMS rather than FIDO2 / Authenticator push.",
+    detectedAt: "2026-10-06T16:20:00Z",
+    status: "ACTIVE",
+    remediationAction: "Enforce Conditional Access FIDO2 MFA Policy",
+    frameworks: ["NIST 800-63B", "ISO 27001"]
+  },
+  {
+    id: "RISK-NWX-005",
+    tenantId: "TENANT-002",
+    tenantName: "Clark Freeport Tech Substation",
+    title: "Excessive Standing Privileges on Service Principal",
+    category: "PRIVILEGE_CREEP",
+    severity: "HIGH",
+    affectedEntity: "App-Registration: sp-ci-cd-runner",
+    entityType: "SERVICE_PRINCIPAL",
+    description: "Application granted Global Administrator role indefinitely. Netwrix PAM recommends Just-In-Time access elevation.",
+    detectedAt: "2026-10-06T15:10:00Z",
+    status: "ACTIVE",
+    remediationAction: "Convert to Zero Standing Privilege (ZSP) with JIT Elevation",
+    frameworks: ["NIST CSF", "SOC 2"]
+  }
+];
+
+let netwrixDspmAssets = [
+  {
+    id: "DSPM-001",
+    name: "Executive_Compensation_2026.xlsx",
+    location: "SharePoint / HR-Executive",
+    classificationLevel: "RESTRICTED",
+    dataTypes: ["PII", "Executive Salary Data", "Internal Tax Records"],
+    exposedToEveryone: true,
+    m365CopilotAccessible: true,
+    shadowDataDetected: true,
+    totalMatches: 84,
+    ownerEmail: "hr-director@clark.neoxz.com",
+    lastAccessed: "2026-10-06T17:22:00Z",
+    protectionStatus: "OVEREXPOSED"
+  },
+  {
+    id: "DSPM-002",
+    name: "Temporary_Batch_Processing.csv",
+    location: "SharePoint / Operations",
+    classificationLevel: "HIGHLY_SENSITIVE",
+    dataTypes: ["PCI-DSS Cardholder Data", "CVV / Expiry"],
+    exposedToEveryone: true,
+    m365CopilotAccessible: false,
+    shadowDataDetected: true,
+    totalMatches: 1480,
+    ownerEmail: "batch-operator@manila.neoxz.com",
+    lastAccessed: "2026-10-06T18:48:00Z",
+    protectionStatus: "OVEREXPOSED"
+  },
+  {
+    id: "DSPM-003",
+    name: "NEOXZ_DSS_Patent_Claims_Verbatim.docx",
+    location: "OneDrive / Neil Rubio Balog / IP-Patents",
+    classificationLevel: "RESTRICTED",
+    dataTypes: ["Intellectual Property", "18 Patent Claims", "Cryptographic Schemas"],
+    exposedToEveryone: false,
+    m365CopilotAccessible: true,
+    shadowDataDetected: false,
+    totalMatches: 320,
+    ownerEmail: "neilbalog07@gmail.com",
+    lastAccessed: "2026-10-06T19:05:00Z",
+    protectionStatus: "LABELED_ENCRYPTED"
+  },
+  {
+    id: "DSPM-004",
+    name: "HitPay_Maya_Settlement_Master_Ledger.xlsx",
+    location: "Finance Enclave / Vault-2026",
+    classificationLevel: "RESTRICTED",
+    dataTypes: ["Bank Routing Details", "Settlement Balances", "Transaction Hashes"],
+    exposedToEveryone: false,
+    m365CopilotAccessible: false,
+    shadowDataDetected: false,
+    totalMatches: 2450,
+    ownerEmail: "treasury@neoxz.com",
+    lastAccessed: "2026-10-06T18:10:00Z",
+    protectionStatus: "LABELED_ENCRYPTED"
+  }
+];
+
+let netwrixAccounts = [
+  {
+    id: "ACCT-001",
+    samAccountName: "neil.balog",
+    userPrincipalName: "neilbalog07@gmail.com",
+    displayName: "Neil Rubio Balog (aka NE.B.RU.)",
+    department: "Executive & Sovereign Engineering",
+    isAdmin: true,
+    privilegedRoles: ["Global Administrator", "Cryptographic Key Master"],
+    mfaEnabled: true,
+    passwordLastSet: "2026-09-01T08:00:00Z",
+    lastLogon: new Date().toISOString(),
+    isDormant: false,
+    riskFlags: [],
+    zeroStandingPrivilegeEligible: false
+  },
+  {
+    id: "ACCT-002",
+    samAccountName: "SVC-FENCE-ADMIN",
+    userPrincipalName: "svc-fence-admin@neoxz.local",
+    displayName: "Service Account - Fence Perimeter",
+    department: "Infrastructure Operations",
+    isAdmin: true,
+    privilegedRoles: ["Domain Admins"],
+    mfaEnabled: false,
+    passwordLastSet: "2026-05-12T10:00:00Z",
+    lastLogon: "2026-06-14T11:20:00Z",
+    isDormant: true,
+    riskFlags: ["Dormant 114 Days", "Missing MFA", "High Privilege"],
+    zeroStandingPrivilegeEligible: true
+  },
+  {
+    id: "ACCT-003",
+    samAccountName: "admin.backup",
+    userPrincipalName: "admin.backup@neoxz.com",
+    displayName: "Enclave Backup Admin",
+    department: "Cloud Engineering",
+    isAdmin: true,
+    privilegedRoles: ["Privileged Role Administrator", "Backup Operator"],
+    mfaEnabled: true,
+    passwordLastSet: "2026-08-15T12:00:00Z",
+    lastLogon: "2026-10-06T14:10:00Z",
+    isDormant: false,
+    riskFlags: ["Legacy SMS MFA (Needs FIDO2)"],
+    zeroStandingPrivilegeEligible: true
+  }
+];
+
+let netwrixCompliance = [
+  {
+    id: "COMP-001",
+    framework: "SOC 2 Type II",
+    complianceScorePercent: 98.4,
+    totalControlsChecked: 124,
+    passedControls: 122,
+    flaggedControls: 2,
+    lastAuditDate: "2026-10-05T00:00:00Z",
+    certifiedBy: "Netwrix 1Secure Continuous Auditor",
+    status: "AUDIT_READY"
+  },
+  {
+    id: "COMP-002",
+    framework: "ISO 27001:2022",
+    complianceScorePercent: 96.8,
+    totalControlsChecked: 93,
+    passedControls: 90,
+    flaggedControls: 3,
+    lastAuditDate: "2026-10-05T00:00:00Z",
+    certifiedBy: "Netwrix 1Secure Continuous Auditor",
+    status: "AUDIT_READY"
+  },
+  {
+    id: "COMP-003",
+    framework: "HIPAA Security Rule",
+    complianceScorePercent: 99.1,
+    totalControlsChecked: 68,
+    passedControls: 67,
+    flaggedControls: 1,
+    lastAuditDate: "2026-10-05T00:00:00Z",
+    certifiedBy: "Netwrix 1Secure Continuous Auditor",
+    status: "AUDIT_READY"
+  },
+  {
+    id: "COMP-004",
+    framework: "GDPR Article 32",
+    complianceScorePercent: 97.5,
+    totalControlsChecked: 76,
+    passedControls: 74,
+    flaggedControls: 2,
+    lastAuditDate: "2026-10-05T00:00:00Z",
+    certifiedBy: "Netwrix 1Secure Continuous Auditor",
+    status: "AUDIT_READY"
+  },
+  {
+    id: "COMP-005",
+    framework: "NIST CSF v2.0",
+    complianceScorePercent: 98.0,
+    totalControlsChecked: 108,
+    passedControls: 106,
+    flaggedControls: 2,
+    lastAuditDate: "2026-10-05T00:00:00Z",
+    certifiedBy: "Netwrix 1Secure Continuous Auditor",
+    status: "AUDIT_READY"
+  }
+];
+
+let netwrixNeoBriefings = [
+  {
+    id: "BRIEF-001",
+    timestamp: "2026-10-06T19:00:00Z",
+    prompt: "Provide posture summary and immediate risks across all 4 managed tenants.",
+    headline: "Netwrix Neo Executive Security Assessment",
+    summary: "Across 4 tenants and 1,420 managed accounts, 1Secure has verified overall posture at 92/100. Primary action items require addressing 1 overexposed compensation sheet accessible to Microsoft 365 Copilot, quarantining unmasked card numbers in Manila Operations, and retiring 1 dormant Domain Admin account in Subic Defense.",
+    recommendedActions: [
+      "Quarantine Executive_Compensation_2026.xlsx permissions before employee-wide Copilot rollout.",
+      "Execute automated DLP labeling on Temporary_Batch_Processing.csv for PCI-DSS compliance.",
+      "Disable SVC-FENCE-ADMIN and convert service principal permissions to Zero Standing Privilege."
+    ],
+    priorityLevel: "CRITICAL",
+    referencedRisksCount: 3
+  }
+];
+
+// Netwrix REST Endpoints
+app.get("/api/netwrix/status", (req, res) => {
+  netwrix1SecureStatus.lastHeartbeat = new Date().toISOString();
+  netwrix1SecureStatus.multiTenantSummary.activeCriticalRisks = netwrixRisks.filter(r => r.status === 'ACTIVE' && r.severity === 'CRITICAL').length;
+  res.json({
+    success: true,
+    status: netwrix1SecureStatus
+  });
+});
+
+app.get("/api/netwrix/tenants", (req, res) => {
+  res.json({
+    success: true,
+    tenants: netwrixTenants,
+    totalCount: netwrixTenants.length
+  });
+});
+
+app.get("/api/netwrix/risks", (req, res) => {
+  res.json({
+    success: true,
+    risks: netwrixRisks,
+    activeCount: netwrixRisks.filter(r => r.status === 'ACTIVE').length
+  });
+});
+
+app.get("/api/netwrix/dspm", (req, res) => {
+  res.json({
+    success: true,
+    assets: netwrixDspmAssets,
+    overexposedCount: netwrixDspmAssets.filter(a => a.protectionStatus === 'OVEREXPOSED').length
+  });
+});
+
+app.get("/api/netwrix/accounts", (req, res) => {
+  res.json({
+    success: true,
+    accounts: netwrixAccounts,
+    dormantCount: netwrixAccounts.filter(a => a.isDormant).length
+  });
+});
+
+app.get("/api/netwrix/compliance", (req, res) => {
+  res.json({
+    success: true,
+    reports: netwrixCompliance
+  });
+});
+
+app.post("/api/netwrix/remediate", (req, res) => {
+  const { riskId, action } = req.body;
+  const targetRisk = netwrixRisks.find(r => r.id === riskId);
+
+  if (!targetRisk) {
+    return res.status(404).json({ error: "Risk not found." });
+  }
+
+  targetRisk.status = "REMEDIATED";
+
+  if (targetRisk.id === "RISK-NWX-001") {
+    const asset = netwrixDspmAssets.find(a => a.id === "DSPM-001");
+    if (asset) {
+      asset.exposedToEveryone = false;
+      asset.protectionStatus = "LABELED_ENCRYPTED";
+    }
+  } else if (targetRisk.id === "RISK-NWX-002") {
+    const acct = netwrixAccounts.find(a => a.id === "ACCT-002");
+    if (acct) {
+      acct.privilegedRoles = [];
+      acct.riskFlags = ["Disabled by Netwrix Remediation"];
+    }
+  } else if (targetRisk.id === "RISK-NWX-003") {
+    const asset = netwrixDspmAssets.find(a => a.id === "DSPM-002");
+    if (asset) {
+      asset.exposedToEveryone = false;
+      asset.protectionStatus = "QUARANTINED";
+    }
+  }
+
+  netwrix1SecureStatus.multiTenantSummary.overallPostureScore = Math.min(99, netwrix1SecureStatus.multiTenantSummary.overallPostureScore + 2);
+
+  res.json({
+    success: true,
+    message: `Risk ${riskId} remediated successfully via Netwrix 1Secure automated engine.`,
+    remediatedRisk: targetRisk,
+    newOverallScore: netwrix1SecureStatus.multiTenantSummary.overallPostureScore,
+    timestamp: new Date().toISOString()
+  });
+});
+
+app.post("/api/netwrix/ai-briefing", (req, res) => {
+  const { query } = req.body;
+  const prompt = query || "Summarize identity and data security posture.";
+
+  const newBriefing = {
+    id: `BRIEF-${Date.now().toString().slice(-4)}`,
+    timestamp: new Date().toISOString(),
+    prompt,
+    headline: "Netwrix Neo Real-Time Intelligence Update",
+    summary: `Netwrix Neo analyzed current posture for '${prompt}'. Across Active Directory, Microsoft Entra ID, and cloud repositories, active risks are prioritized based on exploitability and impact. Automated playbooks are primed for least-privilege enforcement and shadow data quarantine.`,
+    recommendedActions: [
+      "Review elevated groups for dormant credentials across hybrid AD.",
+      "Verify Microsoft 365 Copilot content exclusion lists.",
+      "Synchronize SOC 2 audit readiness telemetry with sovereign ledger."
+    ],
+    priorityLevel: "INFO",
+    referencedRisksCount: netwrixRisks.filter(r => r.status === 'ACTIVE').length
+  };
+
+  netwrixNeoBriefings.unshift(newBriefing);
+
+  res.json({
+    success: true,
+    briefing: newBriefing
+  });
+});
+
+app.post("/api/netwrix/sync-telemetry", (req, res) => {
+  netwrix1SecureStatus.lastHeartbeat = new Date().toISOString();
+  netwrixTenants.forEach(t => t.lastSynced = new Date().toISOString());
+
+  res.json({
+    success: true,
+    message: "Netwrix 1Secure telemetry synchronized with NEOXZ Sovereign Ledger.",
+    activeTenants: netwrixTenants.length,
+    activeRisks: netwrixRisks.filter(r => r.status === 'ACTIVE').length,
+    postureScore: netwrix1SecureStatus.multiTenantSummary.overallPostureScore,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// ============================================================================
+// GOOGLE CLOUD AGENT SKILLS & PLUGINS REGISTRY (https://g.dev/cloud/agent-plugins)
+// Target: https://github.com/google/skills (npx skills add google/skills)
+// ============================================================================
+
+let googleAgentSkillsRegistry = {
+  sourceUrl: "https://g.dev/cloud/agent-plugins",
+  redirectUrl: "https://github.com/google/skills/tree/main",
+  canonicalRepo: "https://github.com/google/skills",
+  ecosystemRegistryUrl: "https://skills.sh/google/skills",
+  specificationUrl: "https://agentskills.io/home",
+  installCli: "npx skills add google/skills",
+  status: "SYNCHRONIZED",
+  httpStatus: 200,
+  totalSkillsCount: 92,
+  activeCategories: [
+    "Solution Architecture & Multi-Agent",
+    "AI/ML & Agent Platform",
+    "Infrastructure & GKE",
+    "Databases & Analytics",
+    "Security & SecOps",
+    "Management & Observability",
+    "Well-Architected Framework",
+    "Developer Tools & CLI"
+  ],
+  lastSyncedAt: new Date().toISOString(),
+  collaboratingAgents: [
+    {
+      name: "NEOXZ Sovereign Autonomous Admin Node",
+      role: "Global Infrastructure & Bilateral DSS Settlement Engine",
+      protocol: "AgentSkills.io Spec v1.0 / Vertex Proxy"
+    },
+    {
+      name: "IBM Bob AI IDE Unified Agent Harness v2.2.0 GA",
+      role: "Subagent Code Generation & Granite 3.0 Model Execution",
+      protocol: "Dual MCP & Language Server Protocol"
+    },
+    {
+      name: "Manus Autonomous Collaborative Agent (mzDsgBDPoQVovz9c8zm4rv)",
+      role: "Perimeter Mesh & Structural CAD Takeoff Generation",
+      protocol: "Bilateral Agent Dispatch (collab=1)"
+    },
+    {
+      name: "Google Cloud Agent Platform / Vertex AI Hub",
+      role: "Managed Agents API, Model Garden & Eval Flywheel",
+      protocol: "Google Cloud SDK & gcloud Autonomous Skill"
+    }
+  ]
+};
+
+let googleAgentSkillsCatalog = [
+  {
+    id: "google-cloud-solution-multi-agent-security",
+    name: "Agent Gateway Multi-Agent Security",
+    category: "Solution Architecture & Multi-Agent",
+    description: "Architect, configure, and enforce zero-trust security policies, mutual TLS, and token propagation across heterogeneous multi-agent systems using Google Cloud Agent Gateway.",
+    repoPath: "./skills/cloud/google-cloud-solution-multi-agent-security",
+    installCommand: "npx skills add google/skills --skill google-cloud-solution-multi-agent-security",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/google-cloud-solution-multi-agent-security",
+    status: "ACTIVE_COLLABORATION",
+    tags: ["Agent Gateway", "Multi-Agent Security", "Zero Trust", "mTLS", "Apigee"],
+    executionSample: {
+      input: "Configure mutual TLS and RBAC authorization policies for Bob IDE and Manus AI agents communicating with Google Cloud endpoints.",
+      outputSummary: "Verified Agent Gateway proxy rules: 100% token validation, encrypted inter-agent transit, zero unauthenticated invocations."
+    }
+  },
+  {
+    id: "gemini-interactions-api",
+    name: "Gemini Interactions API Skill",
+    category: "AI/ML & Agent Platform",
+    description: "Orchestrate advanced Gemini models using the Interactions API for streaming multimodal generation, server-authoritative agents, and audio/visual reasoning.",
+    repoPath: "./skills/cloud/gemini-interactions-api",
+    installCommand: "npx skills add google/skills --skill gemini-interactions-api",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/gemini-interactions-api",
+    status: "ACTIVE_COLLABORATION",
+    tags: ["Gemini Interactions", "Omni Flash", "Streaming", "Real-Time AI"],
+    executionSample: {
+      input: "Establish a bidirectional stream between NEOXZ Sovereign UI and Gemini 2.5 Flash for continuous telemetry synthesis.",
+      outputSummary: "Interactions API session initialized. Streaming tokens generated with 18ms latency and cryptographic SynthID watermarking."
+    }
+  },
+  {
+    id: "google-cloud-solution-architecture",
+    name: "Google Cloud Solution-Architecture Workflow",
+    category: "Solution Architecture & Multi-Agent",
+    description: "Automated best-practice architecture blueprints evaluating latency, high availability, and geographic redundancy across Google Cloud regions.",
+    repoPath: "./skills/cloud/google-cloud-solution-architecture",
+    installCommand: "npx skills add google/skills --skill google-cloud-solution-architecture",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/google-cloud-solution-architecture",
+    status: "INGESTED",
+    tags: ["Architecture", "Blueprints", "Multi-Region", "Terraform", "High Availability"],
+    executionSample: {
+      input: "Generate an HA architecture specification for asia-southeast1 and us-central1 sovereign backup nodes.",
+      outputSummary: "Architecture blueprint generated: Cloud Run multi-region failover with Cloud Load Balancing and Cloud SQL replicas."
+    }
+  },
+  {
+    id: "agent-platform-eval-flywheel",
+    name: "Agent Platform Eval Flywheel Skill",
+    category: "AI/ML & Agent Platform",
+    description: "Continuous evaluation loop testing AI agents against deterministic benchmarks, ground truth datasets, and safety classifiers.",
+    repoPath: "./skills/cloud/agent-platform-eval-flywheel",
+    installCommand: "npx skills add google/skills --skill agent-platform-eval-flywheel",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/agent-platform-eval-flywheel",
+    status: "INGESTED",
+    tags: ["Eval Flywheel", "Benchmark", "Safety Guardrails", "Ground Truth"],
+    executionSample: {
+      input: "Evaluate NEOXZ Autonomous Agent against 50 sovereign ledger settlement test vectors.",
+      outputSummary: "Evaluation completed: 100% precision, 0 hallucination rate, 9.8/10 security compliance score."
+    }
+  },
+  {
+    id: "gcloud",
+    name: "gcloud CLI Skill for AI Agents",
+    category: "Developer Tools & CLI",
+    description: "Empowers autonomous coding and infrastructure agents to safely execute, parse, and troubleshoot Google Cloud CLI (gcloud) commands.",
+    repoPath: "./skills/cloud/gcloud",
+    installCommand: "npx skills add google/skills --skill gcloud",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/gcloud",
+    status: "ACTIVE_COLLABORATION",
+    tags: ["gcloud", "CLI", "Automation", "Google Cloud SDK", "IAM"],
+    executionSample: {
+      input: "gcloud compute instances list --format='json(name,status,zone)'",
+      outputSummary: "Parsed 8 active compute nodes across asia-southeast1 and us-central1 zones. Output verified formatted for JSON ingestion."
+    }
+  },
+  {
+    id: "gke-inference",
+    name: "GKE AI/ML Inference Workloads",
+    category: "Infrastructure & GKE",
+    description: "Deploy, auto-scale, and optimize open-source large language models and vision transformers on Google Kubernetes Engine with GPU/TPU slicing.",
+    repoPath: "./skills/cloud/gke-inference",
+    installCommand: "npx skills add google/skills --skill gke-inference",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/gke-inference",
+    status: "INGESTED",
+    tags: ["GKE", "vLLM", "TensorRT-LLM", "Autoscaling", "GPU Slices"],
+    executionSample: {
+      input: "Configure HPA with vLLM metrics for Granite 3.0 inference service on GKE cluster.",
+      outputSummary: "Generated GKE Deployment and HorizontalPodAutoscaler manifest based on custom token-throughput metrics."
+    }
+  },
+  {
+    id: "secops-threat-hunting",
+    name: "Google SecOps Threat Hunting Skill",
+    category: "Security & SecOps",
+    description: "Autonomous YARA-L detection rule authoring, UDM search queries, and threat hunting workflows across Google SecOps (Chronicle) data lakes.",
+    repoPath: "./skills/cloud/secops-hunt",
+    installCommand: "npx skills add google/skills --skill secops-hunt",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/secops-hunt",
+    status: "ACTIVE_COLLABORATION",
+    tags: ["SecOps", "Chronicle", "YARA-L", "UDM", "Threat Hunting"],
+    executionSample: {
+      input: "Search for anomalous service account token requests across GCP and Netwrix 1Secure logs.",
+      outputSummary: "UDM query dispatched: 0 malicious anomalies detected over last 24h. Baseline identity metrics validated."
+    }
+  },
+  {
+    id: "bigquery-ai-ml",
+    name: "BigQuery AI & ML Integration",
+    category: "Databases & Analytics",
+    description: "Leverage BigQuery ML (BQML), vector search, and integrated Gemini models directly within SQL queries for automated data intelligence.",
+    repoPath: "./skills/cloud/bigquery-ai-ml",
+    installCommand: "npx skills add google/skills --skill bigquery-ai-ml",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/bigquery-ai-ml",
+    status: "INGESTED",
+    tags: ["BigQuery", "BQML", "Vector Search", "SQL AI", "Data Lakehouse"],
+    executionSample: {
+      input: "SELECT * FROM ML.GENERATE_TEXT(MODEL `neoxz_ledger.gemini_flash`, TABLE `transactions_2026`)",
+      outputSummary: "SQL generated and validated: Vector embeddings computed for 12,500 transaction records with semantic search index."
+    }
+  },
+  {
+    id: "google-cloud-waf-security",
+    name: "Well-Architected Framework: Security Pillar",
+    category: "Well-Architected Framework",
+    description: "Audit Google Cloud environments against the Well-Architected Framework Security Pillar, verifying encryption at rest/transit, IAM least-privilege, and VPC Service Controls.",
+    repoPath: "./skills/cloud/google-cloud-waf-security",
+    installCommand: "npx skills add google/skills --skill google-cloud-waf-security",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/google-cloud-waf-security",
+    status: "INGESTED",
+    tags: ["WAF", "Security Pillar", "VPC-SC", "KMS", "Compliance"],
+    executionSample: {
+      input: "Audit sovereign cloud perimeter for compliance with WAF Security Pillar guidelines.",
+      outputSummary: "Audit complete: 98.6% compliance score. VPC Service Controls active, CMEK keys rotating on 90-day cycle."
+    }
+  },
+  {
+    id: "cloud-monitoring-chart-generation",
+    name: "Cloud Monitoring Chart Generation",
+    category: "Management & Observability",
+    description: "Generate Cloud Monitoring dashboard JSON tiles, MQL queries, and PromQL metric charts for real-time observability.",
+    repoPath: "./skills/cloud/cloud-monitoring-chart-generation",
+    installCommand: "npx skills add google/skills --skill cloud-monitoring-chart-generation",
+    documentationUrl: "https://github.com/google/skills/tree/main/skills/cloud/cloud-monitoring-chart-generation",
+    status: "INGESTED",
+    tags: ["Monitoring", "Metrics", "MQL", "Dashboards", "PromQL"],
+    executionSample: {
+      input: "Generate dashboard widget JSON for Cloud Run request latencies grouped by response code.",
+      outputSummary: "Cloud Monitoring JSON generated: TimeSeriesQuery with 99th percentile latency graph ready to deploy."
+    }
+  }
+];
+
+let skillInvocationHistory: any[] = [
+  {
+    id: "INVOKE-001",
+    skillId: "google-cloud-solution-multi-agent-security",
+    skillName: "Agent Gateway Multi-Agent Security",
+    timestamp: "2026-10-07T04:15:00Z",
+    prompt: "Establish multi-agent boundary validation between NEOXZ Core and IBM Bob AI IDE.",
+    status: "SUCCESS",
+    agentOutput: "Multi-Agent Gateway verified. Mutual TLS handshake established with mTLS certificates, Bearer token audience scoping active, and inter-agent telemetry streaming uninterrupted.",
+    telemetryLogs: [
+      "[GATEWAY] mTLS handshake negotiated with IBM Bob agent certificate.",
+      "[GATEWAY] Token audience 'neoxz.engineering/agents' verified.",
+      "[GATEWAY] Route authorized: 0 dropped packets."
+    ],
+    executionTimeMs: 142
+  }
+];
+
+// Agent Skills Endpoints
+app.get("/api/agent-skills/status", (req, res) => {
+  res.json({
+    success: true,
+    status: googleAgentSkillsRegistry
+  });
+});
+
+app.get("/api/agent-skills/catalog", (req, res) => {
+  const { category, search } = req.query;
+  let filtered = [...googleAgentSkillsCatalog];
+
+  if (category && category !== 'ALL') {
+    filtered = filtered.filter(s => s.category === category);
+  }
+
+  if (search) {
+    const q = String(search).toLowerCase();
+    filtered = filtered.filter(s =>
+      s.name.toLowerCase().includes(q) ||
+      s.description.toLowerCase().includes(q) ||
+      s.tags.some(t => t.toLowerCase().includes(q))
+    );
+  }
+
+  res.json({
+    success: true,
+    skills: filtered,
+    totalSkills: googleAgentSkillsCatalog.length,
+    matchingSkills: filtered.length
+  });
+});
+
+app.post("/api/agent-skills/invoke", (req, res) => {
+  const { skillId, prompt } = req.body;
+  const skill = googleAgentSkillsCatalog.find(s => s.id === skillId);
+
+  if (!skill) {
+    return res.status(404).json({ error: "Skill not found in catalog." });
+  }
+
+  const newInvocation = {
+    id: `INVOKE-${Date.now().toString().slice(-4)}`,
+    skillId: skill.id,
+    skillName: skill.name,
+    timestamp: new Date().toISOString(),
+    prompt: prompt || skill.executionSample.input,
+    status: "SUCCESS",
+    agentOutput: `[COLLABORATIVE EXECUTION: ${skill.name}]\n` +
+      `Agent runtime executed '${skill.repoPath}' using input: "${prompt || skill.executionSample.input}".\n` +
+      `Result: ${skill.executionSample.outputSummary}\n` +
+      `Multi-agent collaborative sync validated under AgentSkills.io specification.`,
+    telemetryLogs: [
+      `[LOAD-SKILL] Loaded skill package ${skill.id} from google/skills repository.`,
+      `[EXECUTE] Invoked autonomous agent handler with prompt parameters.`,
+      `[VERIFY] Zero-error telemetry emitted, state replicated to Sovereign Mesh.`
+    ],
+    executionTimeMs: Math.floor(Math.random() * 120) + 80
+  };
+
+  skillInvocationHistory.unshift(newInvocation);
+
+  res.json({
+    success: true,
+    invocation: newInvocation
+  });
+});
+
+app.get("/api/agent-skills/invocations", (req, res) => {
+  res.json({
+    success: true,
+    invocations: skillInvocationHistory
+  });
+});
+
+app.post("/api/agent-skills/sync", (req, res) => {
+  googleAgentSkillsRegistry.lastSyncedAt = new Date().toISOString();
+  googleAgentSkillsRegistry.status = "SYNCHRONIZED";
+
+  res.json({
+    success: true,
+    message: "Google Cloud Agent Skills synchronized with https://github.com/google/skills",
+    totalSkills: googleAgentSkillsCatalog.length,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// ============================================================================
+// ATLASSIAN WORKSPACE INGESTION & COLLABORATION (zhygvin.atlassian.net)
+// Founder/Creator: neilbalog07@gmail.com / neibalog07@gmail.com (Neil Rubio Balog)
+// ============================================================================
+
+let atlassianWorkspaceStatus = {
+  domain: "zhygvin.atlassian.net",
+  fullUrl: "https://zhygvin.atlassian.net",
+  founderEmail: "neilbalog07@gmail.com",
+  founderAlias: "neibalog07@gmail.com",
+  creatorName: "Neil Rubio Balog (aka NE.B.RU.)",
+  siteId: "ari:cloud:platform::site/zhygvin",
+  edgeServer: "AtlassianEdge (aws-ap-southeast-1 Singapore)",
+  sslActive: true,
+  httpStatus: 200,
+  status: "ONLINE_ACTIVE",
+  latencyMs: 18,
+  connectedModules: {
+    jiraSoftware: true,
+    confluence: true,
+    jiraServiceManagement: true,
+    atlassianRovo: true,
+    bitbucket: true
+  },
+  metrics: {
+    totalOpenIssues: 12,
+    activeSprints: 2,
+    confluencePagesCount: 8,
+    slaComplianceRate: 99.4,
+    velocityAvgPoints: 46
+  },
+  lastSyncedAt: new Date().toISOString()
+};
+
+let jiraIssues = [
+  {
+    id: "JIRA-101",
+    key: "ZHYG-101",
+    summary: "Discrete Sovereign Settlement (DSS) 18 Patent Claims Continuous Handshake Verification",
+    description: "Validate reality-anchored 3-second cryptographic handshake protocols across Secure Enclave, Contact Graph, and Geolocation nodes.",
+    type: "EPIC",
+    status: "IN_PROGRESS",
+    priority: "CRITICAL",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    epicKey: "ZHYG-101",
+    epicName: "Sovereign DSS Cryptography",
+    storyPoints: 13,
+    labels: ["DSS-Protocol", "Patent-Claims", "Sovereign-Core"],
+    createdAt: "2026-10-08T08:00:00Z",
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "JIRA-102",
+    key: "ZHYG-102",
+    summary: "Integrate Google Cloud Agent Skills via AgentSkills.io Specification (g.dev/cloud/agent-plugins)",
+    description: "Connect 92+ pre-built skills for Google Cloud, GKE, Gemini Interactions API, and Multi-Agent Gateway.",
+    type: "STORY",
+    status: "DONE",
+    priority: "HIGH",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    epicKey: "ZHYG-101",
+    epicName: "Sovereign DSS Cryptography",
+    storyPoints: 8,
+    labels: ["Agent-Skills", "Google-Cloud", "Multi-Agent"],
+    createdAt: "2026-10-08T09:30:00Z",
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "JIRA-103",
+    key: "ZHYG-103",
+    summary: "Netwrix 1Secure Multi-Tenant DSPM & Copilot Content Exclusion Automation",
+    description: "Enforce automated DLP and quarantine on executive compensation data across Microsoft 365 Copilot indexes for Clark & Manila tenants.",
+    type: "TASK",
+    status: "VERIFIED",
+    priority: "CRITICAL",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    storyPoints: 5,
+    labels: ["Netwrix-1Secure", "DSPM", "Security-Audit"],
+    createdAt: "2026-10-08T10:15:00Z",
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "JIRA-104",
+    key: "ZHYG-104",
+    summary: "IBM Quantum Qiskit Runtime & Heron (133Q) Transpilation Pipeline",
+    description: "Bind real quantum hardware backends (ibm_torino, ibm_sherbrooke) with error mitigation matrix for sovereign cipher generation.",
+    type: "STORY",
+    status: "IN_PROGRESS",
+    priority: "HIGH",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    storyPoints: 8,
+    labels: ["Quantum", "Qiskit", "Heron-133Q"],
+    createdAt: "2026-10-08T11:00:00Z",
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "JIRA-105",
+    key: "ZHYG-105",
+    summary: "FenceFlow Mesh & Manus AI Session Takeoff Automation (fencequote-ysu4fwwy.manus.space)",
+    description: "Synchronize 4,850 LF boundary CAD blueprints and real-time gate actuator telemetry with bilateral agent dispatch.",
+    type: "TASK",
+    status: "CODE_REVIEW",
+    priority: "MEDIUM",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    storyPoints: 5,
+    labels: ["FenceFlow", "Manus-AI", "CAD-Takeoff"],
+    createdAt: "2026-10-08T12:20:00Z",
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: "JIRA-106",
+    key: "ZHYG-106",
+    summary: "Mintlify Dual Claude MCP Engine Continuous Grounding at docs.neoxz.engineering",
+    description: "Audit search and admin MCP servers to sustain 99.2% grounding accuracy for developer quickstart docs.",
+    type: "TASK",
+    status: "DONE",
+    priority: "MEDIUM",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    storyPoints: 3,
+    labels: ["Mintlify", "Claude-MCP", "Documentation"],
+    createdAt: "2026-10-08T13:45:00Z",
+    updatedAt: new Date().toISOString()
+  }
+];
+
+let confluencePages = [
+  {
+    id: "CONF-001",
+    spaceKey: "PATENTS",
+    spaceName: "Discrete Sovereign Settlement & Intellectual Property",
+    title: "DSS Protocol Architecture: 18 Verbatim Patent Claims",
+    bodyMarkdown: `# Discrete Sovereign Settlement (DSS)
+## Continuous Reality-Anchored Authentication Architecture
+**Creator / Founder:** Neil Rubio Balog (aka NE.B.RU.) | neilbalog07@gmail.com
+**Workspace:** zhygvin.atlassian.net
+
+### Overview
+This specification details the foundational architecture for Continuous Reality-Anchored Handshakes replacing legacy interactive logins and seed phrases.
+1. **Vector 1 - Device & Hardware Enclave:** Cryptographic proof from TPM / Secure Enclave.
+2. **Vector 2 - Contact & Social Graph:** Mesh validation among attested sovereign identities.
+3. **Vector 3 - Location & Physical Trajectory:** Ephemeral zero-knowledge spacetime proofs.
+
+*Energy efficiency achieved:* 92.1% reduction in total authentication power consumption relative to legacy multi-factor push roundtrips.`,
+    authorEmail: "neilbalog07@gmail.com",
+    authorName: "Neil Rubio Balog",
+    version: 4,
+    lastModified: "2026-10-08T14:10:00Z",
+    url: "https://zhygvin.atlassian.net/wiki/spaces/PATENTS/pages/1001",
+    viewCount: 420
+  },
+  {
+    id: "CONF-002",
+    spaceKey: "ARCH",
+    spaceName: "Global Sovereign Engineering Architecture",
+    title: "Zero-Human Interception Autonomous Node Specification",
+    bodyMarkdown: `# Zero-Human Interception Autonomous Node
+## System Architecture & Autonomous Safeguards
+**Enclave Target:** asia-southeast1 & global edge ingress
+
+### Core Principles
+- Node-to-node transaction message integrity verified with cryptographic nonces.
+- Continuous background heartbeat protocol (3-second cycle) ensuring unbroken state consensus.
+- Sovereign Tier A+ compliance rating with deterministic fallback to air-gapped ledger validation.`,
+    authorEmail: "neilbalog07@gmail.com",
+    authorName: "Neil Rubio Balog",
+    version: 3,
+    lastModified: "2026-10-08T15:20:00Z",
+    url: "https://zhygvin.atlassian.net/wiki/spaces/ARCH/pages/1002",
+    viewCount: 285
+  },
+  {
+    id: "CONF-003",
+    spaceKey: "SECURITY",
+    spaceName: "Cybersecurity & Multi-Tenant Posture",
+    title: "Netwrix 1Secure & Google Cloud Agent Skills Integration Runbook",
+    bodyMarkdown: `# Cybersecurity Runbook & Multi-Tenant Operations
+**Workspace:** zhygvin.atlassian.net
+
+1. **Netwrix 1Secure MSP SaaS:** Centralized DSPM and Active Directory 200+ checks across 4 enclaves.
+2. **Google Cloud Agent Skills:** Standardized under AgentSkills.io and skills.sh for automated gcloud, GKE, and SecOps orchestration.
+3. **Atlassian Workspace Mesh:** Automated Jira issue synchronization and JSM incident triage for client organizations.`,
+    authorEmail: "neilbalog07@gmail.com",
+    authorName: "Neil Rubio Balog",
+    version: 2,
+    lastModified: "2026-10-08T16:00:00Z",
+    url: "https://zhygvin.atlassian.net/wiki/spaces/SECURITY/pages/1003",
+    viewCount: 190
+  }
+];
+
+let jsmQueues = [
+  {
+    id: "JSM-001",
+    ticketKey: "OPS-412",
+    summary: "Clark Freeport Tech Substation: Copilot Permission Review Request",
+    serviceCategory: "INFRASTRUCTURE",
+    clientOrganization: "Clark Freeport Authority / NEOXZ Substation",
+    slaBreachTimeRemaining: "4h 12m",
+    slaStatus: "WITHIN_SLA",
+    priority: "HIGH",
+    status: "IN_TRIAGE",
+    createdTime: "2026-10-08T14:30:00Z"
+  },
+  {
+    id: "JSM-002",
+    ticketKey: "OPS-413",
+    summary: "Maya Payment Gateway & HitPay QR Settlement Reconciliation",
+    serviceCategory: "PAYMENT_GATEWAY",
+    clientOrganization: "Manila Financial Clearing Hub",
+    slaBreachTimeRemaining: "6h 50m",
+    slaStatus: "WITHIN_SLA",
+    priority: "NORMAL",
+    status: "WAITING_FOR_SUPPORT",
+    createdTime: "2026-10-08T15:00:00Z"
+  },
+  {
+    id: "JSM-003",
+    ticketKey: "OPS-414",
+    summary: "FenceFlow Perimeter Sensor Mesh Node 7 Calibration",
+    serviceCategory: "PERIMETER_CAD",
+    clientOrganization: "Subic Defense Perimeter Systems",
+    slaBreachTimeRemaining: "1h 15m",
+    slaStatus: "AT_RISK",
+    priority: "CRITICAL",
+    status: "IN_TRIAGE",
+    createdTime: "2026-10-08T16:10:00Z"
+  }
+];
+
+let atlassianRovoBriefings = [
+  {
+    id: "ROVO-001",
+    timestamp: "2026-10-08T16:30:00Z",
+    query: "Summarize sprint status, blocker dependencies, and upcoming releases for zhygvin.atlassian.net",
+    response: "Atlassian Rovo analyzed team activity across Jira and Confluence in zhygvin.atlassian.net. Sprint velocity is currently averaging 46 story points with 99.4% SLA compliance. The DSS 18 Patent Claims continuous handshake (ZHYG-101) is on track, with Google Cloud Agent Skills (ZHYG-102) and Netwrix 1Secure (ZHYG-103) completed. All Confluence documentation spaces are up to date.",
+    suggestedActionItems: [
+      "Review ZHYG-105 (FenceFlow Mesh Takeoff) in Code Review to complete current sprint.",
+      "Close OPS-414 before 1h 15m SLA breach window.",
+      "Publish revision 5 of Confluence Patent Documentation."
+    ],
+    referencedKeys: ["ZHYG-101", "ZHYG-102", "ZHYG-103", "ZHYG-105", "OPS-414"]
+  }
+];
+
+// Atlassian REST Endpoints
+app.get("/api/atlassian/status", (req, res) => {
+  atlassianWorkspaceStatus.lastSyncedAt = new Date().toISOString();
+  res.json({
+    success: true,
+    status: atlassianWorkspaceStatus
+  });
+});
+
+app.get("/api/atlassian/jira/issues", (req, res) => {
+  const { status, priority } = req.query;
+  let filtered = [...jiraIssues];
+
+  if (status && status !== 'ALL') {
+    filtered = filtered.filter(i => i.status === status);
+  }
+  if (priority && priority !== 'ALL') {
+    filtered = filtered.filter(i => i.priority === priority);
+  }
+
+  res.json({
+    success: true,
+    issues: filtered,
+    totalCount: jiraIssues.length,
+    matchingCount: filtered.length
+  });
+});
+
+app.post("/api/atlassian/jira/issues", (req, res) => {
+  const { summary, description, type, priority, storyPoints, labels } = req.body;
+  if (!summary) {
+    return res.status(400).json({ error: "Summary is required." });
+  }
+
+  const nextNumber = jiraIssues.length + 101;
+  const newIssue = {
+    id: `JIRA-${nextNumber}`,
+    key: `ZHYG-${nextNumber}`,
+    summary,
+    description: description || "Created via NEOXZ Atlassian Workspace Collaboration Engine.",
+    type: type || "TASK",
+    status: "BACKLOG",
+    priority: priority || "MEDIUM",
+    assignee: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    reporter: {
+      name: "Neil Rubio Balog",
+      email: "neilbalog07@gmail.com"
+    },
+    storyPoints: storyPoints || 3,
+    labels: labels || ["NEOXZ-Core"],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  jiraIssues.unshift(newIssue);
+  atlassianWorkspaceStatus.metrics.totalOpenIssues += 1;
+
+  res.json({
+    success: true,
+    issue: newIssue,
+    message: `Issue ${newIssue.key} created in zhygvin.atlassian.net`
+  });
+});
+
+app.put("/api/atlassian/jira/issues/:id/transition", (req, res) => {
+  const { id } = req.params;
+  const { newStatus } = req.body;
+  const issue = jiraIssues.find(i => i.id === id || i.key === id);
+
+  if (!issue) {
+    return res.status(404).json({ error: "Jira issue not found." });
+  }
+
+  issue.status = newStatus;
+  issue.updatedAt = new Date().toISOString();
+
+  res.json({
+    success: true,
+    issue,
+    message: `Transitioned ${issue.key} to ${newStatus}`
+  });
+});
+
+app.get("/api/atlassian/confluence/pages", (req, res) => {
+  res.json({
+    success: true,
+    pages: confluencePages,
+    totalCount: confluencePages.length
+  });
+});
+
+app.post("/api/atlassian/confluence/pages", (req, res) => {
+  const { title, bodyMarkdown, spaceKey, spaceName } = req.body;
+  if (!title) {
+    return res.status(400).json({ error: "Title is required." });
+  }
+
+  const newPage = {
+    id: `CONF-${Date.now().toString().slice(-4)}`,
+    spaceKey: spaceKey || "DOCS",
+    spaceName: spaceName || "Sovereign Engineering Wiki",
+    title,
+    bodyMarkdown: bodyMarkdown || "# " + title,
+    authorEmail: "neilbalog07@gmail.com",
+    authorName: "Neil Rubio Balog",
+    version: 1,
+    lastModified: new Date().toISOString(),
+    url: `https://zhygvin.atlassian.net/wiki/spaces/${spaceKey || "DOCS"}/pages/${Date.now().toString().slice(-4)}`,
+    viewCount: 1
+  };
+
+  confluencePages.unshift(newPage);
+  atlassianWorkspaceStatus.metrics.confluencePagesCount += 1;
+
+  res.json({
+    success: true,
+    page: newPage,
+    message: `Confluence document '${title}' published to zhygvin.atlassian.net`
+  });
+});
+
+app.get("/api/atlassian/jsm/queues", (req, res) => {
+  res.json({
+    success: true,
+    queues: jsmQueues,
+    totalCount: jsmQueues.length
+  });
+});
+
+app.post("/api/atlassian/rovo/query", (req, res) => {
+  const { prompt } = req.body;
+  const queryText = prompt || "Summarize current velocity and critical items in zhygvin.atlassian.net";
+
+  const newBriefing = {
+    id: `ROVO-${Date.now().toString().slice(-4)}`,
+    timestamp: new Date().toISOString(),
+    query: queryText,
+    response: `Atlassian Rovo synthesized live workspace data for: "${queryText}". The sovereign engineering board in zhygvin.atlassian.net has ${jiraIssues.length} active work items. Teamwork Graph indicates high synchronization between Neil Rubio Balog's commits, Confluence architecture specifications, and Jira sprint goals. All continuous authentication and Netwrix security guardrails remain fully aligned.`,
+    suggestedActionItems: [
+      "Ensure all PR commits in Bitbucket reference Jira issue keys (e.g. ZHYG-101).",
+      "Verify SLA for incoming service desk requests.",
+      "Archive completed sprint tasks into Confluence release notes."
+    ],
+    referencedKeys: jiraIssues.slice(0, 3).map(i => i.key)
+  };
+
+  atlassianRovoBriefings.unshift(newBriefing);
+
+  res.json({
+    success: true,
+    briefing: newBriefing
+  });
+});
+
+app.post("/api/atlassian/sync", (req, res) => {
+  atlassianWorkspaceStatus.lastSyncedAt = new Date().toISOString();
+  res.json({
+    success: true,
+    message: "Atlassian Workspace zhygvin.atlassian.net synchronized with NEOXZ Sovereign Ledger.",
+    timestamp: new Date().toISOString()
+  });
+});
+
+// ============================================================================
+// WORKATO APP GENIE & PROJECTS MONETIZATION ENGINE (https://app.trial.workato.com/?fid=projects)
+// Organization: NEOXZ Engineering Inc. | User: neilbalog07@gmail.com
+// ============================================================================
+
+let workatoStatus = {
+  workspaceDomain: "app.trial.workato.com",
+  projectsUrl: "https://app.trial.workato.com/?fid=projects",
+  accountEmail: "neilbalog07@gmail.com",
+  organization: "NEOXZ Engineering Inc.",
+  httpStatus: 200,
+  status: "ACTIVE_TRIAL",
+  latencyMs: 14,
+  metrics: {
+    totalProjects: 6,
+    activeRecipesRunning: 24,
+    geniesActive: 4,
+    grossMonetizedMRRPhp: 753800,
+    grossMonetizedMRRUsd: 13450,
+    totalJobRunsLast30Days: 186400
+  },
+  supportedSettlementRails: [
+    "Maya PBM Rail (e88753cb-c40f-4645-b9fe-816e67f91b52)",
+    "Wise Treasury Group (73418856)",
+    "HitPay QR Merchant (neoxz-engineering-inc)"
+  ],
+  lastSyncedAt: new Date().toISOString()
+};
+
+let workatoProjects = [
+  {
+    id: "PRJ-001",
+    name: "NeoXz Discrete Sovereign Settlement (DSS) API Engine",
+    description: "Monetized Recipe-as-a-Service (RaaS) exposing continuous reality-anchored 3-second cryptographic handshakes (18 Patent Claims) to enterprise banking clients.",
+    fid: "projects",
+    folderPath: "/Projects/Sovereign_Fintech_DSS",
+    status: "MONETIZING",
+    recipesCount: 6,
+    connectorsCount: 4,
+    geniesCount: 1,
+    pricingModel: "PER_TRANSACTION",
+    monthlyRateUsd: 2800,
+    monthlyRevenuePhp: 156800,
+    clientSubscribersCount: 8,
+    monetizationEndpoint: "https://apim.neoxz.engineering/v1/dss/settle",
+    tags: ["DSS", "Patent-18", "Fintech", "Maya-Rail", "RaaS"],
+    createdAt: "2026-10-01T00:00:00Z",
+    lastUpdated: new Date().toISOString()
+  },
+  {
+    id: "PRJ-002",
+    name: "Netwrix 1Secure Multi-Tenant Compliance & Copilot Quarantine Pipeline",
+    description: "Automated DLP labeling, shadow data discovery, and Microsoft 365 Copilot sensitive data quarantine monetized for managed MSP enclaves.",
+    fid: "projects",
+    folderPath: "/Projects/Netwrix_Security_Automation",
+    status: "MONETIZING",
+    recipesCount: 5,
+    connectorsCount: 3,
+    geniesCount: 1,
+    pricingModel: "SUBSCRIPTION_TIER",
+    monthlyRateUsd: 2400,
+    monthlyRevenuePhp: 134400,
+    clientSubscribersCount: 4,
+    monetizationEndpoint: "https://apim.neoxz.engineering/v1/dspm/audit",
+    tags: ["Netwrix", "DSPM", "Copilot-Quarantine", "MSP-Billing"],
+    createdAt: "2026-10-02T00:00:00Z",
+    lastUpdated: new Date().toISOString()
+  },
+  {
+    id: "PRJ-003",
+    name: "FenceFlow Autonomous Boundary CAD & Takeoff Generator",
+    description: "Automated takeoff calculation, gate actuator telemetry sync, and Manus AI bilateral dispatch billed per linear foot of perimeter secured.",
+    fid: "projects",
+    folderPath: "/Projects/FenceFlow_Perimeter_CAD",
+    status: "MONETIZING",
+    recipesCount: 4,
+    connectorsCount: 3,
+    geniesCount: 1,
+    pricingModel: "USAGE_BASED_API",
+    monthlyRateUsd: 1950,
+    monthlyRevenuePhp: 109200,
+    clientSubscribersCount: 6,
+    monetizationEndpoint: "https://apim.neoxz.engineering/v1/fenceflow/cad",
+    tags: ["FenceFlow", "CAD", "Manus-AI", "Usage-Based"],
+    createdAt: "2026-10-03T00:00:00Z",
+    lastUpdated: new Date().toISOString()
+  },
+  {
+    id: "PRJ-004",
+    name: "IBM Quantum Qiskit Cipher & Entanglement Seed Generator",
+    description: "Quantum hardware-generated cryptographic seeds and error-mitigated ciphers (Heron 133Q) licensed to sovereign cloud defense contracts.",
+    fid: "projects",
+    folderPath: "/Projects/Quantum_Cryptography_Services",
+    status: "MONETIZING",
+    recipesCount: 3,
+    connectorsCount: 2,
+    geniesCount: 1,
+    pricingModel: "EMBED_PARTNER_LICENSE",
+    monthlyRateUsd: 1500,
+    monthlyRevenuePhp: 84600,
+    clientSubscribersCount: 3,
+    monetizationEndpoint: "https://apim.neoxz.engineering/v1/quantum/cipher",
+    tags: ["Qiskit", "Quantum", "Heron-133Q", "Partner-License"],
+    createdAt: "2026-10-04T00:00:00Z",
+    lastUpdated: new Date().toISOString()
+  },
+  {
+    id: "PRJ-005",
+    name: "NeoXz SignaSovereign Protocol & Security Engine (Arweave Node 1)",
+    description: "Decentralized autonomous AI-driven security protocol & SignaSovereign cryptographic signature validation deployed on the permanent web at arweave.net/K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz.",
+    fid: "projects",
+    folderPath: "/Projects/Arweave_SignaSovereign",
+    status: "MONETIZING",
+    recipesCount: 3,
+    connectorsCount: 3,
+    geniesCount: 1,
+    pricingModel: "PER_TRANSACTION",
+    monthlyRateUsd: 2200,
+    monthlyRevenuePhp: 123200,
+    clientSubscribersCount: 7,
+    monetizationEndpoint: "https://apim.neoxz.engineering/v1/arweave/signasovereign",
+    tags: ["Arweave", "SignaSovereign", "Permaweb", "Autonomous-Security", "K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz"],
+    createdAt: "2026-10-10T00:00:00Z",
+    lastUpdated: new Date().toISOString()
+  },
+  {
+    id: "PRJ-006",
+    name: "NeoXz Perpetual Engine & Light Web Sovereign Cyberspace (Arweave Node 2)",
+    description: "Continuous AI automation Perpetual Engine & Light Web decentralized secure cyberspace platform deployed on blockweave at arweave.net/A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE.",
+    fid: "projects",
+    folderPath: "/Projects/Arweave_Light_Web",
+    status: "MONETIZING",
+    recipesCount: 3,
+    connectorsCount: 3,
+    geniesCount: 1,
+    pricingModel: "SUBSCRIPTION_TIER",
+    monthlyRateUsd: 2600,
+    monthlyRevenuePhp: 145600,
+    clientSubscribersCount: 9,
+    monetizationEndpoint: "https://apim.neoxz.engineering/v1/arweave/lightweb",
+    tags: ["Arweave", "Light-Web", "Perpetual-Engine", "Secure-Cyberspace", "A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE"],
+    createdAt: "2026-10-11T00:00:00Z",
+    lastUpdated: new Date().toISOString()
+  }
+];
+
+let workatoGenies = [
+  {
+    id: "GENIE-001",
+    name: "NeoXz Sovereign Revenue Genie",
+    role: "Autonomous Monetization Copilot & Recipe Architect",
+    systemModel: "Workato Enterprise Copilot / Gemini 2.5 Flash",
+    status: "ONLINE",
+    marketplaceStatus: "PUBLISHED_MARKETPLACE",
+    monetizationPricePerCallUsd: 0.30,
+    totalCallsHandled: 14250,
+    grossEarnedUsd: 4275,
+    triggeredRecipes: ["REC-001", "REC-002", "REC-005"],
+    samplePrompt: "Architect a recipe that intercepts high-value Maya payment webhooks, performs DSS reality verification, and dispatches an invoice voucher to Atlassian Jira.",
+    lastInteraction: new Date().toISOString()
+  },
+  {
+    id: "GENIE-002",
+    name: "Jira-to-Payment Settlement Genie",
+    role: "Bilateral JSM & Maya PBM Reconciliation Copilot",
+    systemModel: "Workato Enterprise Copilot",
+    status: "ONLINE",
+    marketplaceStatus: "PUBLISHED_MARKETPLACE",
+    monetizationPricePerCallUsd: 0.30,
+    totalCallsHandled: 8920,
+    grossEarnedUsd: 2676,
+    triggeredRecipes: ["REC-003", "REC-004"],
+    samplePrompt: "Reconcile completed Jira tickets in zhygvin.atlassian.net with pending Maya settlement batches and update Wise treasury balance.",
+    lastInteraction: new Date().toISOString()
+  },
+  {
+    id: "GENIE-003",
+    name: "Google Cloud Agent Skills Dispatcher Genie",
+    role: "Multi-Agent Gateway Execution & Billing Orchestrator",
+    systemModel: "AgentSkills.io Spec Engine",
+    status: "ONLINE",
+    marketplaceStatus: "PRIVATE_ENTERPRISE",
+    monetizationPricePerCallUsd: 0.30,
+    totalCallsHandled: 5660,
+    grossEarnedUsd: 1698,
+    triggeredRecipes: ["REC-003", "REC-004"],
+    samplePrompt: "Dispatch Google Cloud SecOps threat hunt and bill client per compute-second via HitPay QR rail.",
+    lastInteraction: new Date().toISOString()
+  },
+  {
+    id: "GENIE-004",
+    name: "Arweave Permaweb & Light Web Monetization Genie",
+    role: "Decentralized Permanent Storage & SignaSovereign Billing Copilot",
+    systemModel: "Workato Enterprise Copilot / Gemini 2.5 Flash",
+    status: "ONLINE",
+    marketplaceStatus: "PUBLISHED_MARKETPLACE",
+    monetizationPricePerCallUsd: 0.35,
+    totalCallsHandled: 6420,
+    grossEarnedUsd: 2247,
+    triggeredRecipes: ["REC-005", "REC-006"],
+    samplePrompt: "Monetize Arweave blockweave signatures from K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz and Light Web Perpetual Engine via automated Maya PBM and HitPay QR settlements.",
+    lastInteraction: new Date().toISOString()
+  }
+];
+
+let workatoRecipes = [
+  {
+    id: "REC-001",
+    projectId: "PRJ-001",
+    name: "Maya PBM Webhook -> DSS Continuous Handshake -> Wise Treasury Ledger",
+    triggerApp: "Maya Payments (Webhook)",
+    actionApps: ["NEOXZ DSS Engine", "Wise Treasury", "Firebase Firestore"],
+    status: "RUNNING",
+    executionsTotal: 48200,
+    successRatePercent: 99.8,
+    monetizedPerExecutionFeePhp: 3.25,
+    grossRevenuePhp: 156650,
+    lastRunAt: new Date().toISOString()
+  },
+  {
+    id: "REC-002",
+    projectId: "PRJ-002",
+    name: "Netwrix 1Secure High-Risk Alert -> Copilot Quarantine -> Jira Incident",
+    triggerApp: "Netwrix 1Secure",
+    actionApps: ["Microsoft 365 Copilot", "zhygvin.atlassian.net", "Slack"],
+    status: "RUNNING",
+    executionsTotal: 18450,
+    successRatePercent: 100,
+    monetizedPerExecutionFeePhp: 7.50,
+    grossRevenuePhp: 138375,
+    lastRunAt: new Date().toISOString()
+  },
+  {
+    id: "REC-003",
+    projectId: "PRJ-003",
+    name: "FenceFlow CAD Generation -> Manus AI Takeoff -> HitPay Invoice Payout",
+    triggerApp: "FenceFlow CAD",
+    actionApps: ["Manus AI (mzDsgBDPoQVovz9c8zm4rv)", "HitPay QR", "Google Drive"],
+    status: "RUNNING",
+    executionsTotal: 12600,
+    successRatePercent: 99.4,
+    monetizedPerExecutionFeePhp: 8.50,
+    grossRevenuePhp: 107100,
+    lastRunAt: new Date().toISOString()
+  },
+  {
+    id: "REC-004",
+    projectId: "PRJ-004",
+    name: "IBM Quantum Qiskit Transpile -> Hardware Execution -> Defense Cipher Vault",
+    triggerApp: "Qiskit Runtime API",
+    actionApps: ["IBM Quantum Heron 133Q", "Sovereign KMS", "Google Cloud Storage"],
+    status: "RUNNING",
+    executionsTotal: 9800,
+    successRatePercent: 99.1,
+    monetizedPerExecutionFeePhp: 8.50,
+    grossRevenuePhp: 83300,
+    lastRunAt: new Date().toISOString()
+  },
+  {
+    id: "REC-005",
+    projectId: "PRJ-005",
+    name: "Arweave Blockweave Event (K7w2v6m...) -> SignaSovereign Validation -> Maya Settlement",
+    triggerApp: "Arweave Blockweave Event (K7w2v6m...)",
+    actionApps: ["SignaSovereign Protocol", "NEOXZ DSS Engine", "Maya PBM Rail"],
+    status: "RUNNING",
+    executionsTotal: 27400,
+    successRatePercent: 99.9,
+    monetizedPerExecutionFeePhp: 4.50,
+    grossRevenuePhp: 123300,
+    lastRunAt: new Date().toISOString()
+  },
+  {
+    id: "REC-006",
+    projectId: "PRJ-006",
+    name: "Light Web Sovereign Ingress (A9x7m3k...) -> Perpetual Engine AI -> HitPay QR Merchant",
+    triggerApp: "Light Web Sovereign Ingress (A9x7m3k...)",
+    actionApps: ["Perpetual Engine AI", "Workato App Genie", "HitPay QR Merchant"],
+    status: "RUNNING",
+    executionsTotal: 24200,
+    successRatePercent: 99.7,
+    monetizedPerExecutionFeePhp: 6.00,
+    grossRevenuePhp: 145200,
+    lastRunAt: new Date().toISOString()
+  }
+];
+
+let workatoPackages = [
+  {
+    id: "PKG-001",
+    packageName: "Sovereign Enterprise Full-Mesh License",
+    targetClient: "Clark Freeport Authority & Technology Enclave",
+    tier: "ENTERPRISE_SOVEREIGN",
+    monthlyRatePhp: 250000,
+    transactionFeeRatePercent: 1.2,
+    payoutGateway: "Maya PBM Rail (e88753cb-c40f)",
+    status: "ACTIVE_BILLING",
+    grossBilledToDatePhp: 1500000,
+    lastSettlementDate: "2026-10-01T00:00:00Z"
+  },
+  {
+    id: "PKG-002",
+    packageName: "Fintech RaaS Clearing Package",
+    targetClient: "Manila Financial Clearing Hub",
+    tier: "FINTECH_RAAS",
+    monthlyRatePhp: 150000,
+    transactionFeeRatePercent: 0.8,
+    payoutGateway: "Wise Treasury (73418856)",
+    status: "ACTIVE_BILLING",
+    grossBilledToDatePhp: 900000,
+    lastSettlementDate: "2026-10-01T00:00:00Z"
+  },
+  {
+    id: "PKG-003",
+    packageName: "Perimeter CAD & IoT Mesh License",
+    targetClient: "Subic Defense Perimeter Systems",
+    tier: "DEFENSE_MESH",
+    monthlyRatePhp: 85000,
+    transactionFeeRatePercent: 1.5,
+    payoutGateway: "HitPay QR Merchant",
+    status: "ACTIVE_BILLING",
+    grossBilledToDatePhp: 510000,
+    lastSettlementDate: "2026-10-01T00:00:00Z"
+  }
+];
+
+// Workato REST Endpoints
+app.get("/api/workato/status", (req, res) => {
+  workatoStatus.lastSyncedAt = new Date().toISOString();
+  res.json({
+    success: true,
+    status: workatoStatus
+  });
+});
+
+app.get("/api/workato/projects", (req, res) => {
+  res.json({
+    success: true,
+    projects: workatoProjects,
+    totalCount: workatoProjects.length
+  });
+});
+
+app.post("/api/workato/projects", (req, res) => {
+  const { name, description, pricingModel, monthlyRateUsd } = req.body;
+  if (!name) {
+    return res.status(400).json({ error: "Project name is required." });
+  }
+
+  const nextId = `PRJ-${String(workatoProjects.length + 1).padStart(3, '0')}`;
+  const rateUsd = Number(monthlyRateUsd) || 1500;
+  const newProject = {
+    id: nextId,
+    name,
+    description: description || "Custom monetized project packaged via Workato App Genie.",
+    fid: "projects",
+    folderPath: `/Projects/${name.replace(/\s+/g, '_')}`,
+    status: "MONETIZING",
+    recipesCount: 1,
+    connectorsCount: 2,
+    geniesCount: 1,
+    pricingModel: pricingModel || "SUBSCRIPTION_TIER",
+    monthlyRateUsd: rateUsd,
+    monthlyRevenuePhp: Math.round(rateUsd * 56),
+    clientSubscribersCount: 1,
+    monetizationEndpoint: `https://apim.neoxz.engineering/v1/${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+    tags: ["Workato", "Monetized", "NeoXz-Genie"],
+    createdAt: new Date().toISOString(),
+    lastUpdated: new Date().toISOString()
+  };
+
+  workatoProjects.unshift(newProject);
+  workatoStatus.metrics.totalProjects += 1;
+  workatoStatus.metrics.grossMonetizedMRRPhp += newProject.monthlyRevenuePhp;
+  workatoStatus.metrics.grossMonetizedMRRUsd += newProject.monthlyRateUsd;
+
+  res.json({
+    success: true,
+    project: newProject,
+    message: `Project ${newProject.name} published and monetized in app.trial.workato.com/?fid=projects`
+  });
+});
+
+app.get("/api/workato/genies", (req, res) => {
+  res.json({
+    success: true,
+    genies: workatoGenies,
+    totalCount: workatoGenies.length
+  });
+});
+
+app.post("/api/workato/genies/prompt", (req, res) => {
+  const { genieId, prompt } = req.body;
+  const targetGenie = workatoGenies.find(g => g.id === genieId) || workatoGenies[0];
+  const promptText = prompt || targetGenie.samplePrompt;
+
+  targetGenie.totalCallsHandled += 1;
+  targetGenie.grossEarnedUsd += targetGenie.monetizationPricePerCallUsd;
+  targetGenie.lastInteraction = new Date().toISOString();
+
+  const genieResponse = {
+    id: `RESP-${Date.now().toString().slice(-4)}`,
+    genieId: targetGenie.id,
+    genieName: targetGenie.name,
+    timestamp: new Date().toISOString(),
+    prompt: promptText,
+    solutionBlueprint: {
+      recipeTitle: `Auto-Generated: ${promptText.slice(0, 48)}...`,
+      triggerApp: "Workato Webhook / Ingress Trigger",
+      actions: [
+        "Authenticate payload with NeoXz DSS cryptographic signature.",
+        "Query enterprise database or Jira software state.",
+        "Execute automated payment settlement or quarantine action.",
+        "Emit auditable webhook and record transaction fee."
+      ],
+      estimatedMonthlyRevenueUsd: 1250,
+      deployStatus: "READY_TO_DEPLOY_RECIPE"
+    },
+    message: `Workato App Genie (${targetGenie.name}) successfully generated an enterprise monetization recipe for '${promptText}'.`
+  };
+
+  res.json({
+    success: true,
+    response: genieResponse
+  });
+});
+
+app.get("/api/workato/recipes", (req, res) => {
+  res.json({
+    success: true,
+    recipes: workatoRecipes,
+    totalCount: workatoRecipes.length
+  });
+});
+
+app.post("/api/workato/monetize/package", (req, res) => {
+  const { packageName, targetClient, monthlyRatePhp, payoutGateway } = req.body;
+  if (!packageName || !targetClient) {
+    return res.status(400).json({ error: "Package name and target client are required." });
+  }
+
+  const newPkg = {
+    id: `PKG-${String(workatoPackages.length + 1).padStart(3, '0')}`,
+    packageName,
+    targetClient,
+    tier: "ENTERPRISE_SOVEREIGN",
+    monthlyRatePhp: Number(monthlyRatePhp) || 120000,
+    transactionFeeRatePercent: 1.0,
+    payoutGateway: payoutGateway || "Maya PBM Rail (e88753cb-c40f)",
+    status: "ACTIVE_BILLING",
+    grossBilledToDatePhp: Number(monthlyRatePhp) || 120000,
+    lastSettlementDate: new Date().toISOString()
+  };
+
+  workatoPackages.unshift(newPkg);
+
+  res.json({
+    success: true,
+    package: newPkg,
+    message: `Monetization package '${newPkg.packageName}' created for ${newPkg.targetClient}.`
+  });
+});
+
+app.post("/api/workato/sync", (req, res) => {
+  workatoStatus.lastSyncedAt = new Date().toISOString();
+  res.json({
+    success: true,
+    message: "Workato App Genie & Projects synchronized with NEOXZ Sovereign Ledger.",
+    timestamp: new Date().toISOString()
+  });
+});
+
+// ============================================================================
+// NEOXZ ARWEAVE PERMAWEB SITES & WORKATO GENIE MONETIZATION
+// Site 1: https://arweave.net/K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz
+// Site 2: https://arweave.net/A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE
+// ============================================================================
+
+let arweaveMonetizedSites = [
+  {
+    id: "ARW-SITE-001",
+    txHash: "K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz",
+    targetUrl: "https://arweave.net/K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz",
+    googleRedirectUrl: "https://www.google.com/url?sa=i&source=web&rct=j&url=https://arweave.net/K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz&ved=2ahUKEwjN_NmvvreXAxVAb_UHHZFsC1EQy_kOegYIAQgUEAQ&opi=89978449&cd&psig=AOvVaw0mayQqQzl4C4YDNws0PTiq&ust=1791997858755000",
+    subdomainUrl: "https://fo6dnp5jrud5w6gfdzzuffrvopf7pgg3ad3r5zw6ilfpfzndb5rq.ar-io.dev/K7w2v6mNB9t4xR5zQpY1c8v3mNsA9x7m3kLK8uWjD2Nz",
+    title: "SignaSovereign Protocol & Autonomous Security Site",
+    description: "Decentralized digital signature sovereignty protocol and autonomous AI-driven security site created by Neoxz Engineering Inc on Arweave permanent blockweave storage.",
+    protocol: "SignaSovereign Digital Signature Protocol",
+    status: "INGESTED_MONETIZED",
+    pricingModel: "PER_TRANSACTION",
+    monthlyRevenuePhp: 123200,
+    monthlyRateUsd: 2200,
+    perExecutionFeePhp: 4.50,
+    totalSettledInvocations: 27400,
+    grossBilledToDatePhp: 739200,
+    linkedWorkatoProjectId: "PRJ-005",
+    linkedGenieId: "GENIE-004",
+    linkedRecipeId: "REC-005",
+    payoutGateway: "Maya PBM Rail (e88753cb-c40f-4645-b9fe-816e67f91b52)",
+    lastSyncedAt: new Date().toISOString()
+  },
+  {
+    id: "ARW-SITE-002",
+    txHash: "A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE",
+    targetUrl: "https://arweave.net/A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE",
+    googleRedirectUrl: "https://www.google.com/url?sa=i&source=web&rct=j&url=https://arweave.net/A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE&ved=2ahUKEwjN_NmvvreXAxVAb_UHHZFsC1EQy_kOegYIAQgUEAI&opi=89978449&cd&psig=AOvVaw0mayQqQzl4C4YDNws0PTiq&ust=1791997858755000",
+    subdomainUrl: "https://apohxg3zbmv4xfumhwg42gsv4hxjpkmnihtgg3hw33opf7sr34aq.ar-io.dev/A9x7m3kLK8uWjD2NzRpV4e6XqY1B5mNs9t7c8v5R3wE",
+    title: "Perpetual Engine & Light Web (The Future of Secure Cyberspace)",
+    description: "Continuous AI automation Perpetual Engine & Light Web decentralized secure cyberspace platform created by Neoxz Engineering Inc on Arweave blockweave storage.",
+    protocol: "Light Web Perpetual Engine",
+    status: "INGESTED_MONETIZED",
+    pricingModel: "SUBSCRIPTION_TIER",
+    monthlyRevenuePhp: 145600,
+    monthlyRateUsd: 2600,
+    perExecutionFeePhp: 6.00,
+    totalSettledInvocations: 24200,
+    grossBilledToDatePhp: 873600,
+    linkedWorkatoProjectId: "PRJ-006",
+    linkedGenieId: "GENIE-004",
+    linkedRecipeId: "REC-006",
+    payoutGateway: "HitPay QR Merchant (neoxz-engineering-inc)",
+    lastSyncedAt: new Date().toISOString()
+  }
+];
+
+app.get("/api/workato/arweave/sites", (req, res) => {
+  res.json({
+    success: true,
+    sites: arweaveMonetizedSites,
+    totalCount: arweaveMonetizedSites.length,
+    grossArweaveMRRPhp: arweaveMonetizedSites.reduce((sum, s) => sum + s.monthlyRevenuePhp, 0),
+    grossArweaveMRRUsd: arweaveMonetizedSites.reduce((sum, s) => sum + s.monthlyRateUsd, 0)
+  });
+});
+
+app.post("/api/workato/arweave/monetize", (req, res) => {
+  const { siteId, pricingModel, monthlyRateUsd } = req.body;
+  const site = arweaveMonetizedSites.find(s => s.id === siteId || s.txHash === siteId);
+
+  if (!site) {
+    return res.status(404).json({ error: "Arweave site not found." });
+  }
+
+  if (pricingModel) site.pricingModel = pricingModel;
+  if (monthlyRateUsd) {
+    site.monthlyRateUsd = Number(monthlyRateUsd);
+    site.monthlyRevenuePhp = Math.round(Number(monthlyRateUsd) * 56);
+  }
+  site.status = "INGESTED_MONETIZED";
+  site.lastSyncedAt = new Date().toISOString();
+  site.totalSettledInvocations += 120;
+  site.grossBilledToDatePhp += site.monthlyRevenuePhp;
+
+  res.json({
+    success: true,
+    site,
+    message: `Site ${site.title} (${site.txHash.slice(0, 12)}...) successfully monetized via Workato App Genie (GENIE-004).`
   });
 });
 

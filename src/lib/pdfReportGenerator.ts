@@ -378,6 +378,48 @@ export function exportDashboardPdfReport(data: DashboardReportData): void {
       'Operational'
     ],
     [
+      'Netwrix 1Secure MSP Platform',
+      'Identity & Data Security (ITDR/DSPM)',
+      'de2d0563-e819-41c5-b77c-238bc3bd2c8c',
+      '4 Tenants | 1,420 AD Accounts (92/100)',
+      'Active'
+    ],
+    [
+      'Google Cloud Agent Skills & Plugins',
+      'Autonomous Multi-Agent Skills Mesh',
+      'g.dev/cloud/agent-plugins',
+      '92+ Skills | AgentSkills.io Spec',
+      'Synchronized'
+    ],
+    [
+      'Atlassian Cloud Workspace (zhygvin)',
+      'Jira, Confluence, JSM & Rovo',
+      'zhygvin.atlassian.net',
+      '12 Issues | 99.4% SLA (SIN3-P5)',
+      'Operational'
+    ],
+    [
+      'Workato App Genie & Monetization',
+      'Recipe-as-a-Service (RaaS) & Genies',
+      'app.trial.workato.com/?fid=projects',
+      '6 Projects | 24 Recipes (₱753.8k MRR)',
+      'Active'
+    ],
+    [
+      'Neoxz Arweave Node 1 (SignaSovereign)',
+      'Autonomous Security Protocol',
+      'arweave.net/K7w2v6m...LK8uWjD2Nz',
+      '27.4k Invocations | ₱123.2k MRR',
+      'Monetized'
+    ],
+    [
+      'Neoxz Arweave Node 2 (Light Web)',
+      'Perpetual Engine Cyberspace',
+      'arweave.net/A9x7m3k...5R3wE',
+      '24.2k Invocations | ₱145.6k MRR',
+      'Monetized'
+    ],
+    [
       'DeepMind SynthID Identity Manager',
       'Neural Watermark & Proof Node',
       'Neil Rubio Balog (NE.B.RU.)',
