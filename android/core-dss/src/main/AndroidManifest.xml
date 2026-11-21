@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Priority 4 (Library): Core DSS Cryptographic Module (:core-dss) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.neoxz.dss.core">
+
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <!-- Sovereign Settlement Content Provider for Node IPC -->
+        <provider
+            android:name="com.neoxz.dss.core.provider.SovereignLedgerProvider"
+            android:authorities="${applicationId}.sovereign.provider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

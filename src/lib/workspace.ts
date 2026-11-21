@@ -1,4 +1,24 @@
+import { clearWorkspaceAccessToken, isValidGoogleAccessToken } from './firebase';
+
 // Google Workspace API helper service
+
+export class WorkspaceAuthError extends Error {
+  public readonly isAuthError = true;
+  public readonly status: number;
+
+  constructor(message: string, status = 401) {
+    super(message);
+    this.name = 'WorkspaceAuthError';
+    this.status = status;
+  }
+}
+
+export function isWorkspaceAuthError(err: unknown): err is WorkspaceAuthError {
+  return (
+    err instanceof WorkspaceAuthError ||
+    (typeof err === 'object' && err !== null && (err as any).isAuthError === true)
+  );
+}
 
 export interface WorkspaceFile {
   id: string;
@@ -28,15 +48,33 @@ export interface CalendarEvent {
   location?: string;
 }
 
-// Helper to make fetch calls to Google APIs with the token
+function assertValidWorkspaceToken(token: string): void {
+  if (!isValidGoogleAccessToken(token)) {
+    throw new WorkspaceAuthError(
+      'Google Workspace OAuth authorization is required. Sign in with Google to connect.',
+      401
+    );
+  }
+}
+
+// Helper to make fetch calls to Google APIs with a validated OAuth token
 async function googleFetch(url: string, token: string, options: RequestInit = {}) {
+  assertValidWorkspaceToken(token);
+
   const headers = {
     'Authorization': `Bearer ${token}`,
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
-  
+
   const response = await fetch(url, { ...options, headers });
+  if (response.status === 401) {
+    clearWorkspaceAccessToken();
+    throw new WorkspaceAuthError(
+      'Google Workspace OAuth session expired or returned invalid credentials (401). Please sign in with Google again.',
+      401
+    );
+  }
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`Google API request failed: ${response.status} ${response.statusText}. Details: ${errText}`);
@@ -70,9 +108,14 @@ export async function createDriveFile(token: string, name: string, mimeType: str
 }
 
 export async function deleteDriveFile(token: string, fileId: string): Promise<void> {
+  assertValidWorkspaceToken(token);
   const url = `https://www.googleapis.com/drive/v3/files/${fileId}`;
   const headers = { 'Authorization': `Bearer ${token}` };
   const response = await fetch(url, { method: 'DELETE', headers });
+  if (response.status === 401) {
+    clearWorkspaceAccessToken();
+    throw new WorkspaceAuthError('Google Workspace session expired (401). Please sign in with Google again.', 401);
+  }
   if (!response.ok) {
     const errText = await response.text();
     throw new Error(`Failed to delete file: ${errText}`);
@@ -121,10 +164,10 @@ export async function listGmailMessages(token: string): Promise<GmailMessage[]> 
   const detailsPromises = data.messages.map(async (msg: { id: string }) => {
     try {
       const msgDetails = await googleFetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}`, token);
-      
+
       const headers = msgDetails.payload?.headers || [];
       const getHeader = (name: string) => headers.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
-      
+
       return {
         id: msgDetails.id,
         threadId: msgDetails.threadId,
@@ -135,7 +178,8 @@ export async function listGmailMessages(token: string): Promise<GmailMessage[]> 
         date: getHeader('date') || ''
       };
     } catch (e) {
-      console.error(`Error loading message details for ${msg.id}`, e);
+      if (isWorkspaceAuthError(e)) throw e;
+      console.warn(`Error loading message details for ${msg.id}`, e);
       return null;
     }
   });
@@ -146,7 +190,7 @@ export async function listGmailMessages(token: string): Promise<GmailMessage[]> 
 
 export async function sendGmailEmail(token: string, to: string, subject: string, body: string): Promise<any> {
   const url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
-  
+
   const emailLines = [
     `To: ${to}`,
     `Subject: ${subject}`,
@@ -155,7 +199,7 @@ export async function sendGmailEmail(token: string, to: string, subject: string,
     '',
     body
   ];
-  
+
   const emailStr = emailLines.join('\r\n');
   const base64Safe = btoa(unescape(encodeURIComponent(emailStr)))
     .replace(/\+/g, '-')
@@ -192,11 +236,11 @@ export async function listCalendarEvents(token: string): Promise<CalendarEvent[]
 }
 
 export async function createCalendarEvent(
-  token: string, 
-  summary: string, 
-  startISO: string, 
-  endISO: string, 
-  description?: string, 
+  token: string,
+  summary: string,
+  startISO: string,
+  endISO: string,
+  description?: string,
   location?: string
 ): Promise<CalendarEvent> {
   const url = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -236,9 +280,9 @@ export async function createGoogleDoc(token: string, title: string): Promise<any
 export async function getGoogleDocContent(token: string, documentId: string): Promise<{ title: string; content: string }> {
   const url = `https://docs.googleapis.com/v1/documents/${documentId}`;
   const data = await googleFetch(url, token);
-  
+
   const title = data.title || 'Untitled Document';
-  
+
   // Extract text from document structure
   let extractedText = '';
   if (data.body && data.body.content) {
@@ -344,6 +388,7 @@ export async function getGoogleFormResponses(token: string, formId: string): Pro
     const data = await googleFetch(url, token);
     return data.responses || [];
   } catch (err) {
+    if (isWorkspaceAuthError(err)) throw err;
     console.warn("Failed to fetch form responses. Check permissions or form settings.", err);
     return [];
   }
@@ -362,7 +407,7 @@ export async function createGoogleForm(token: string, title: string, description
     })
   });
 
-  // Let's add a default question to make it 100% functional
+  // Add a default feedback question
   try {
     const updateUrl = `https://forms.googleapis.com/v1/forms/${newForm.formId}:batchUpdate`;
     await googleFetch(updateUrl, token, {
@@ -416,78 +461,91 @@ export interface KeepNote {
   };
 }
 
-// Lists Keep Notes (falls back to drive search if Keep API is not configured or throws permission/domain errors)
+function getLocalKeepNotes(): KeepNote[] {
+  const local = localStorage.getItem('neoxz_fallback_keep_notes');
+  if (local) {
+    return JSON.parse(local);
+  }
+  const defaultNotes: KeepNote[] = [
+    {
+      name: 'notes/local-note-1',
+      title: 'NEOXZ Engineering Sovereign Mesh Proposal',
+      body: { text: { text: 'To implement Background Handshake direct protocol validating bank endpoints autonomously.' } }
+    },
+    {
+      name: 'notes/local-note-2',
+      title: 'Wise Ledger Access Keys',
+      body: { text: { text: 'Group settlement 73418856 active and validated for cross-border node payments.' } }
+    }
+  ];
+  localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(defaultNotes));
+  return defaultNotes;
+}
+
+// Lists Keep Notes (skips remote call cleanly when no Google OAuth token is active)
 export async function listKeepNotes(token: string): Promise<KeepNote[]> {
+  if (!isValidGoogleAccessToken(token)) {
+    return getLocalKeepNotes();
+  }
   const url = 'https://keep.googleapis.com/v1/notes';
   try {
     const data = await googleFetch(url, token);
     return data.notes || [];
   } catch (err: any) {
-    console.warn("Google Keep API list failed. Falling back to Mock Storage or Local Persistence.", err);
-    // Let's use localStorage to persist a local mock of Keep notes when Keep API is restricted to Workspace enterprises
-    const local = localStorage.getItem('neoxz_fallback_keep_notes');
-    if (local) {
-      return JSON.parse(local);
-    }
-    const defaultNotes: KeepNote[] = [
-      {
-        name: 'notes/local-note-1',
-        title: 'NEOXZ Engineering Sovereign Mesh Proposal',
-        body: { text: { text: 'To implement Background Handshake direct protocol validating bank endpoints autonomously.' } }
-      },
-      {
-        name: 'notes/local-note-2',
-        title: 'Wise Ledger Access Keys',
-        body: { text: { text: 'Group settlement 73418856 active and validated for cross-border node payments.' } }
-      }
-    ];
-    localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(defaultNotes));
-    return defaultNotes;
+    console.warn("Google Keep API unavailable, using local Keep storage.", err?.message || err);
+    return getLocalKeepNotes();
   }
 }
 
 // Creates Keep Note (with API / Local fallback)
 export async function createKeepNote(token: string, title: string, text: string): Promise<KeepNote> {
-  const url = 'https://keep.googleapis.com/v1/notes';
-  try {
-    return await googleFetch(url, token, {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        body: {
-          text: {
-            text
+  if (isValidGoogleAccessToken(token)) {
+    const url = 'https://keep.googleapis.com/v1/notes';
+    try {
+      return await googleFetch(url, token, {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          body: {
+            text: {
+              text
+            }
           }
-        }
-      })
-    });
-  } catch (err) {
-    console.warn("Keep note creation failed, creating in Local Fallback Storage.", err);
-    const notes = await listKeepNotes(token);
-    const newNote: KeepNote = {
-      name: `notes/local-note-${Date.now()}`,
-      title,
-      body: { text: { text } }
-    };
-    notes.unshift(newNote);
-    localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(notes));
-    return newNote;
+        })
+      });
+    } catch (err: any) {
+      console.warn("Keep note remote creation failed, saving locally.", err?.message || err);
+    }
   }
+  const notes = getLocalKeepNotes();
+  const newNote: KeepNote = {
+    name: `notes/local-note-${Date.now()}`,
+    title,
+    body: { text: { text } }
+  };
+  notes.unshift(newNote);
+  localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(notes));
+  return newNote;
 }
 
 // Deletes Keep Note
 export async function deleteKeepNote(token: string, noteName: string): Promise<void> {
-  const url = `https://keep.googleapis.com/v1/${noteName}`;
-  try {
-    const headers = { 'Authorization': `Bearer ${token}` };
-    const response = await fetch(url, { method: 'DELETE', headers });
-    if (!response.ok) throw new Error("API delete failed");
-  } catch (err) {
-    console.warn("Keep delete failed, deleting in Local Fallback Storage.", err);
-    const notes = await listKeepNotes(token);
-    const filtered = notes.filter(n => n.name !== noteName);
-    localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(filtered));
+  if (isValidGoogleAccessToken(token) && !noteName.startsWith('notes/local-')) {
+    const url = `https://keep.googleapis.com/v1/${noteName}`;
+    try {
+      const headers = { 'Authorization': `Bearer ${token}` };
+      const response = await fetch(url, { method: 'DELETE', headers });
+      if (response.status === 401) {
+        clearWorkspaceAccessToken();
+      }
+      if (response.ok) return;
+    } catch (err: any) {
+      console.warn("Keep remote delete failed, removing from local storage.", err?.message || err);
+    }
   }
+  const notes = getLocalKeepNotes();
+  const filtered = notes.filter(n => n.name !== noteName);
+  localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(filtered));
 }
 
 // ==========================================
@@ -518,29 +576,36 @@ export interface PersonContact {
   }[];
 }
 
+function getLocalContacts(): PersonContact[] {
+  const local = localStorage.getItem('neoxz_fallback_contacts');
+  if (local) {
+    return JSON.parse(local);
+  }
+  const defaultContacts: PersonContact[] = [
+    {
+      resourceName: 'people/c1',
+      etag: '1',
+      names: [{ displayName: 'Neil Balog', givenName: 'Neil', familyName: 'Balog' }],
+      emailAddresses: [{ value: 'neilbalog07@gmail.com', type: 'home', formattedType: 'Home' }],
+      phoneNumbers: [{ value: '+63 917 123 4567', type: 'mobile', formattedType: 'Mobile' }],
+      organizations: [{ name: 'NEOXZ Engineering Inc', title: 'Managing Director' }]
+    }
+  ];
+  localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(defaultContacts));
+  return defaultContacts;
+}
+
 export async function listGoogleContacts(token: string): Promise<PersonContact[]> {
+  if (!isValidGoogleAccessToken(token)) {
+    return getLocalContacts();
+  }
   const url = 'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations&pageSize=100';
   try {
     const data = await googleFetch(url, token);
     return data.connections || [];
-  } catch (err) {
-    console.warn("Google Contacts API fetch failed, loading local contact list.", err);
-    const local = localStorage.getItem('neoxz_fallback_contacts');
-    if (local) {
-      return JSON.parse(local);
-    }
-    const defaultContacts: PersonContact[] = [
-      {
-        resourceName: 'people/c1',
-        etag: '1',
-        names: [{ displayName: 'Neil Balog', givenName: 'Neil', familyName: 'Balog' }],
-        emailAddresses: [{ value: 'neilbalog07@gmail.com', type: 'home', formattedType: 'Home' }],
-        phoneNumbers: [{ value: '+63 917 123 4567', type: 'mobile', formattedType: 'Mobile' }],
-        organizations: [{ name: 'NEOXZ Engineering Inc', title: 'Managing Director' }]
-      }
-    ];
-    localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(defaultContacts));
-    return defaultContacts;
+  } catch (err: any) {
+    console.warn("Google Contacts API unavailable, loading local contact list.", err?.message || err);
+    return getLocalContacts();
   }
 }
 
@@ -553,54 +618,62 @@ export async function createGoogleContact(
   company?: string,
   jobTitle?: string
 ): Promise<PersonContact> {
-  const url = 'https://people.googleapis.com/v1/people:createContact';
-  const body: any = {
-    names: [{ givenName, familyName }]
-  };
-  if (email) {
-    body.emailAddresses = [{ value: email, type: 'work' }];
-  }
-  if (phone) {
-    body.phoneNumbers = [{ value: phone, type: 'mobile' }];
-  }
-  if (company || jobTitle) {
-    body.organizations = [{ name: company || '', title: jobTitle || '' }];
+  if (isValidGoogleAccessToken(token)) {
+    const url = 'https://people.googleapis.com/v1/people:createContact';
+    const body: any = {
+      names: [{ givenName, familyName }]
+    };
+    if (email) {
+      body.emailAddresses = [{ value: email, type: 'work' }];
+    }
+    if (phone) {
+      body.phoneNumbers = [{ value: phone, type: 'mobile' }];
+    }
+    if (company || jobTitle) {
+      body.organizations = [{ name: company || '', title: jobTitle || '' }];
+    }
+
+    try {
+      return await googleFetch(url, token, {
+        method: 'POST',
+        body: JSON.stringify(body)
+      });
+    } catch (err: any) {
+      console.warn("Remote contact creation failed, saving locally.", err?.message || err);
+    }
   }
 
-  try {
-    return await googleFetch(url, token, {
-      method: 'POST',
-      body: JSON.stringify(body)
-    });
-  } catch (err) {
-    console.warn("Contact creation failed, saving to Local Fallback Storage.", err);
-    const contacts = await listGoogleContacts(token);
-    const newContact: PersonContact = {
-      resourceName: `people/c${Date.now()}`,
-      etag: String(Date.now()),
-      names: [{ displayName: `${givenName} ${familyName}`.trim(), givenName, familyName }],
-      emailAddresses: email ? [{ value: email, type: 'work', formattedType: 'Work' }] : [],
-      phoneNumbers: phone ? [{ value: phone, type: 'mobile', formattedType: 'Mobile' }] : [],
-      organizations: (company || jobTitle) ? [{ name: company, title: jobTitle }] : []
-    };
-    contacts.unshift(newContact);
-    localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(contacts));
-    return newContact;
-  }
+  const contacts = getLocalContacts();
+  const newContact: PersonContact = {
+    resourceName: `people/c${Date.now()}`,
+    etag: String(Date.now()),
+    names: [{ displayName: `${givenName} ${familyName}`.trim(), givenName, familyName }],
+    emailAddresses: email ? [{ value: email, type: 'work', formattedType: 'Work' }] : [],
+    phoneNumbers: phone ? [{ value: phone, type: 'mobile', formattedType: 'Mobile' }] : [],
+    organizations: (company || jobTitle) ? [{ name: company, title: jobTitle }] : []
+  };
+  contacts.unshift(newContact);
+  localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(contacts));
+  return newContact;
 }
 
 export async function deleteGoogleContact(token: string, resourceName: string): Promise<void> {
-  const url = `https://people.googleapis.com/v1/${resourceName}:deleteContact`;
-  try {
-    const headers = { 'Authorization': `Bearer ${token}` };
-    const response = await fetch(url, { method: 'DELETE', headers });
-    if (!response.ok) throw new Error("API delete failed");
-  } catch (err) {
-    console.warn("Google Contact delete failed, deleting in Local Fallback Storage.", err);
-    const contacts = await listGoogleContacts(token);
-    const filtered = contacts.filter(c => c.resourceName !== resourceName);
-    localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(filtered));
+  if (isValidGoogleAccessToken(token) && !resourceName.startsWith('people/c')) {
+    const url = `https://people.googleapis.com/v1/${resourceName}:deleteContact`;
+    try {
+      const headers = { 'Authorization': `Bearer ${token}` };
+      const response = await fetch(url, { method: 'DELETE', headers });
+      if (response.status === 401) {
+        clearWorkspaceAccessToken();
+      }
+      if (response.ok) return;
+    } catch (err: any) {
+      console.warn("Remote contact delete failed, removing from local storage.", err?.message || err);
+    }
   }
+  const contacts = getLocalContacts();
+  const filtered = contacts.filter(c => c.resourceName !== resourceName);
+  localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(filtered));
 }
 
 // ==========================================
@@ -623,135 +696,160 @@ export interface GoogleTask {
   updated?: string;
 }
 
+function getLocalTaskLists(): TaskList[] {
+  const local = localStorage.getItem('neoxz_fallback_tasklists');
+  if (local) {
+    return JSON.parse(local);
+  }
+  const defaultLists: TaskList[] = [
+    { id: 'list-1', title: 'NEOXZ Sovereign Tasks' },
+    { id: 'list-2', title: 'Wise Direct Settlements' }
+  ];
+  localStorage.setItem('neoxz_fallback_tasklists', JSON.stringify(defaultLists));
+  return defaultLists;
+}
+
+function getLocalTasksForList(listId: string): GoogleTask[] {
+  const key = `neoxz_fallback_tasks_${listId}`;
+  const local = localStorage.getItem(key);
+  if (local) {
+    return JSON.parse(local);
+  }
+  const defaultTasks: GoogleTask[] = listId === 'list-1' ? [
+    { id: 'task-1', title: 'Validate DSS Background Handshake protocol', notes: 'Verify sub-second settlement direct loops', status: 'needsAction' },
+    { id: 'task-2', title: 'Setup Jotform production bridge', notes: 'Using Jotform App Builder endpoints', status: 'completed' }
+  ] : [
+    { id: 'task-3', title: 'Verify Wise group 73418856', notes: 'Connect and query payout ledgers', status: 'needsAction' }
+  ];
+  localStorage.setItem(key, JSON.stringify(defaultTasks));
+  return defaultTasks;
+}
+
 // Lists task lists
 export async function listGoogleTaskLists(token: string): Promise<TaskList[]> {
+  if (!isValidGoogleAccessToken(token)) {
+    return getLocalTaskLists();
+  }
   const url = 'https://tasks.googleapis.com/tasks/v1/users/@me/lists';
   try {
     const data = await googleFetch(url, token);
     return data.items || [];
-  } catch (err) {
-    console.warn("Google Tasks list failed, loading local fallback list.", err);
-    const local = localStorage.getItem('neoxz_fallback_tasklists');
-    if (local) {
-      return JSON.parse(local);
-    }
-    const defaultLists: TaskList[] = [
-      { id: 'list-1', title: 'NEOXZ Sovereign Tasks' },
-      { id: 'list-2', title: 'Wise Direct Settlements' }
-    ];
-    localStorage.setItem('neoxz_fallback_tasklists', JSON.stringify(defaultLists));
-    return defaultLists;
+  } catch (err: any) {
+    console.warn("Google Tasks list unavailable, loading local fallback list.", err?.message || err);
+    return getLocalTaskLists();
   }
 }
 
 // List tasks inside list
 export async function listGoogleTasks(token: string, listId: string): Promise<GoogleTask[]> {
+  if (!isValidGoogleAccessToken(token)) {
+    return getLocalTasksForList(listId);
+  }
   const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks?showCompleted=true&showHidden=true`;
   try {
     const data = await googleFetch(url, token);
     return data.items || [];
-  } catch (err) {
-    console.warn(`Google Tasks for list ${listId} failed, loading local fallback tasks.`, err);
-    const key = `neoxz_fallback_tasks_${listId}`;
-    const local = localStorage.getItem(key);
-    if (local) {
-      return JSON.parse(local);
-    }
-    const defaultTasks: GoogleTask[] = listId === 'list-1' ? [
-      { id: 'task-1', title: 'Validate DSS Background Handshake protocol', notes: 'Verify sub-second settlement direct loops', status: 'needsAction' },
-      { id: 'task-2', title: 'Setup Jotform production bridge', notes: 'Using Jotform App Builder endpoints', status: 'completed' }
-    ] : [
-      { id: 'task-3', title: 'Verify Wise group 73418856', notes: 'Connect and query payout ledgers', status: 'needsAction' }
-    ];
-    localStorage.setItem(key, JSON.stringify(defaultTasks));
-    return defaultTasks;
+  } catch (err: any) {
+    console.warn(`Google Tasks for list ${listId} unavailable, loading local fallback tasks.`, err?.message || err);
+    return getLocalTasksForList(listId);
   }
 }
 
 // Creates a Task List
 export async function createGoogleTaskList(token: string, title: string): Promise<TaskList> {
-  const url = 'https://tasks.googleapis.com/tasks/v1/users/@me/lists';
-  try {
-    return await googleFetch(url, token, {
-      method: 'POST',
-      body: JSON.stringify({ title })
-    });
-  } catch (err) {
-    console.warn("TaskList creation failed, saving to Local Fallback Storage.", err);
-    const lists = await listGoogleTaskLists(token);
-    const newList: TaskList = {
-      id: `list-${Date.now()}`,
-      title,
-      updated: new Date().toISOString()
-    };
-    lists.push(newList);
-    localStorage.setItem('neoxz_fallback_tasklists', JSON.stringify(lists));
-    return newList;
+  if (isValidGoogleAccessToken(token)) {
+    const url = 'https://tasks.googleapis.com/tasks/v1/users/@me/lists';
+    try {
+      return await googleFetch(url, token, {
+        method: 'POST',
+        body: JSON.stringify({ title })
+      });
+    } catch (err: any) {
+      console.warn("TaskList remote creation failed, saving locally.", err?.message || err);
+    }
   }
+  const lists = getLocalTaskLists();
+  const newList: TaskList = {
+    id: `list-${Date.now()}`,
+    title,
+    updated: new Date().toISOString()
+  };
+  lists.push(newList);
+  localStorage.setItem('neoxz_fallback_tasklists', JSON.stringify(lists));
+  return newList;
 }
 
 // Creates a Task inside a Task List
 export async function createGoogleTask(token: string, listId: string, title: string, notes?: string, due?: string): Promise<GoogleTask> {
-  const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks`;
-  try {
-    return await googleFetch(url, token, {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        notes,
-        status: 'needsAction',
-        due: due ? new Date(due).toISOString() : undefined
-      })
-    });
-  } catch (err) {
-    console.warn("Task creation failed, saving to Local Fallback Storage.", err);
-    const tasks = await listGoogleTasks(token, listId);
-    const newTask: GoogleTask = {
-      id: `task-${Date.now()}`,
-      title,
-      notes,
-      status: 'needsAction',
-      due: due ? new Date(due).toISOString() : undefined,
-      updated: new Date().toISOString()
-    };
-    tasks.unshift(newTask);
-    localStorage.setItem(`neoxz_fallback_tasks_${listId}`, JSON.stringify(tasks));
-    return newTask;
+  if (isValidGoogleAccessToken(token)) {
+    const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks`;
+    try {
+      return await googleFetch(url, token, {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          notes,
+          status: 'needsAction',
+          due: due ? new Date(due).toISOString() : undefined
+        })
+      });
+    } catch (err: any) {
+      console.warn("Task remote creation failed, saving locally.", err?.message || err);
+    }
   }
+  const tasks = getLocalTasksForList(listId);
+  const newTask: GoogleTask = {
+    id: `task-${Date.now()}`,
+    title,
+    notes,
+    status: 'needsAction',
+    due: due ? new Date(due).toISOString() : undefined,
+    updated: new Date().toISOString()
+  };
+  tasks.unshift(newTask);
+  localStorage.setItem(`neoxz_fallback_tasks_${listId}`, JSON.stringify(tasks));
+  return newTask;
 }
 
 // Updates / Completes a Task
 export async function updateGoogleTask(token: string, listId: string, taskId: string, task: Partial<GoogleTask>): Promise<GoogleTask> {
-  const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks/${taskId}`;
-  try {
-    return await googleFetch(url, token, {
-      method: 'PATCH',
-      body: JSON.stringify(task)
-    });
-  } catch (err) {
-    console.warn("Task update failed, updating Local Fallback Storage.", err);
-    const tasks = await listGoogleTasks(token, listId);
-    const idx = tasks.findIndex(t => t.id === taskId);
-    if (idx !== -1) {
-      tasks[idx] = { ...tasks[idx], ...task };
-      localStorage.setItem(`neoxz_fallback_tasks_${listId}`, JSON.stringify(tasks));
-      return tasks[idx];
+  if (isValidGoogleAccessToken(token)) {
+    const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks/${taskId}`;
+    try {
+      return await googleFetch(url, token, {
+        method: 'PATCH',
+        body: JSON.stringify(task)
+      });
+    } catch (err: any) {
+      console.warn("Task remote update failed, updating local storage.", err?.message || err);
     }
-    throw err;
   }
+  const tasks = getLocalTasksForList(listId);
+  const idx = tasks.findIndex(t => t.id === taskId);
+  if (idx !== -1) {
+    tasks[idx] = { ...tasks[idx], ...task };
+    localStorage.setItem(`neoxz_fallback_tasks_${listId}`, JSON.stringify(tasks));
+    return tasks[idx];
+  }
+  throw new Error('Task not found in local storage.');
 }
 
 // Deletes a Task
 export async function deleteGoogleTask(token: string, listId: string, taskId: string): Promise<void> {
-  const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks/${taskId}`;
-  try {
-    const headers = { 'Authorization': `Bearer ${token}` };
-    const response = await fetch(url, { method: 'DELETE', headers });
-    if (!response.ok) throw new Error("API delete failed");
-  } catch (err) {
-    console.warn("Task deletion failed, removing from Local Fallback Storage.", err);
-    const tasks = await listGoogleTasks(token, listId);
-    const filtered = tasks.filter(t => t.id !== taskId);
-    localStorage.setItem(`neoxz_fallback_tasks_${listId}`, JSON.stringify(filtered));
+  if (isValidGoogleAccessToken(token) && !taskId.startsWith('task-')) {
+    const url = `https://tasks.googleapis.com/tasks/v1/lists/${listId}/tasks/${taskId}`;
+    try {
+      const headers = { 'Authorization': `Bearer ${token}` };
+      const response = await fetch(url, { method: 'DELETE', headers });
+      if (response.status === 401) {
+        clearWorkspaceAccessToken();
+      }
+      if (response.ok) return;
+    } catch (err: any) {
+      console.warn("Task remote deletion failed, removing locally.", err?.message || err);
+    }
   }
+  const tasks = getLocalTasksForList(listId);
+  const filtered = tasks.filter(t => t.id !== taskId);
+  localStorage.setItem(`neoxz_fallback_tasks_${listId}`, JSON.stringify(filtered));
 }

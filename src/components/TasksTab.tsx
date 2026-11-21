@@ -5,6 +5,8 @@ import {
 import { 
   listGoogleTaskLists, listGoogleTasks, createGoogleTaskList, createGoogleTask, updateGoogleTask, deleteGoogleTask, TaskList, GoogleTask 
 } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface TasksTabProps {
   token: string;
@@ -159,6 +161,13 @@ export default function TasksTab({ token }: TasksTabProps) {
         </h2>
         <p className="text-xs text-gray-400 mt-1">Organize checklist items, synchronize schedules, and track operational project priorities.</p>
       </div>
+
+      {!isValidGoogleAccessToken(token) && (
+        <WorkspaceAuthBanner
+          variant="compact"
+          serviceName="Google Tasks"
+        />
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400 font-mono">

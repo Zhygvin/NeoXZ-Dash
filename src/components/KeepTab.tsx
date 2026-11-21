@@ -5,6 +5,8 @@ import {
 import { 
   listKeepNotes, createKeepNote, deleteKeepNote, KeepNote 
 } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface KeepTabProps {
   token: string;
@@ -112,6 +114,13 @@ export default function KeepTab({ token }: KeepTabProps) {
         </h2>
         <p className="text-xs text-gray-400 mt-1">Sovereign scratchpad for engineering logs, credentials records, and task guidelines.</p>
       </div>
+
+      {!isValidGoogleAccessToken(token) && (
+        <WorkspaceAuthBanner
+          variant="compact"
+          serviceName="Google Keep"
+        />
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400 font-mono">

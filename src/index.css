@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 :root {
@@ -10,9 +9,9 @@
 }
 
 @theme {
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-display: "DotGothic16", monospace;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-display: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 body {
@@ -43,7 +42,7 @@ body {
 }
 
 .sys-tag {
-  font-family: 'Geist Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 0.65rem;
   color: var(--accent);
   background: var(--accent-dim);
@@ -67,13 +66,13 @@ body {
   right: 20px;
   background: #111111;
   padding: 0 10px;
-  font-family: 'Geist Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--accent);
 }
 
 .font-display {
-  font-family: 'DotGothic16', sans-serif;
+  font-family: var(--font-display);
 }
 
 .glass-panel {

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Priority 1 (Highest): Build Variant Manifest (:app:release) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.neoxz.enterprise.dss">
+
+    <!-- Explicitly remove legacy location/telemetry permissions injected by 3rd party libraries -->
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:node="remove" />
+
+    <uses-permission
+        android:name="android.permission.READ_PHONE_STATE"
+        tools:node="remove" />
+
+    <application
+        android:allowBackup="false"
+        android:theme="@style/Theme.NeoxzDSS.Sovereign"
+        android:isMonitoringToolType="security"
+        tools:replace="android:allowBackup,android:theme">
+
+        <!-- Sovereign DSS Production Node Service -->
+        <service
+            android:name=".service.DssBackgroundHandshakeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="replace">
+            <meta-data
+                android:name="dss.node.environment"
+                android:value="PRODUCTION_SOVEREIGN_TIER" />
+        </service>
+    </application>
+</manifest>

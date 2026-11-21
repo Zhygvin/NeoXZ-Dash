@@ -3,8 +3,10 @@ import {
   FileText, Plus, RefreshCw, CheckCircle, ExternalLink, Users, ClipboardList, HelpCircle, Eye
 } from 'lucide-react';
 import { 
-  listGoogleForms, getGoogleForm, getGoogleFormResponses, createGoogleForm, GoogleForm, GoogleFormResponse, WorkspaceFile 
+  listGoogleForms, getGoogleForm, getGoogleFormResponses, createGoogleForm, isWorkspaceAuthError, GoogleForm, GoogleFormResponse, WorkspaceFile 
 } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface FormsTabProps {
   token: string;
@@ -27,7 +29,18 @@ export default function FormsTab({ token }: FormsTabProps) {
   const [newDesc, setNewDesc] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
+  const hasGoogleAuth = isValidGoogleAccessToken(token);
+
   const loadFormsList = async () => {
+    if (!isValidGoogleAccessToken(token)) {
+      setForms([]);
+      setSelectedFormId('');
+      setActiveForm(null);
+      setResponses([]);
+      setError(null);
+      setLoadingList(false);
+      return;
+    }
     setLoadingList(true);
     setError(null);
     try {
@@ -37,8 +50,14 @@ export default function FormsTab({ token }: FormsTabProps) {
         setSelectedFormId(data[0].id);
       }
     } catch (err: any) {
-      console.error(err);
-      setError('Failed to fetch Google Forms. Please ensure permissions are granted.');
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Forms authorization required:', err.message);
+        setForms([]);
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Failed to fetch Google Forms. Please ensure permissions are granted.');
+      }
     } finally {
       setLoadingList(false);
     }
@@ -49,7 +68,7 @@ export default function FormsTab({ token }: FormsTabProps) {
   }, [token]);
 
   const loadFormDetailsAndResponses = async () => {
-    if (!selectedFormId) return;
+    if (!selectedFormId || !isValidGoogleAccessToken(token)) return;
     setLoadingDetails(true);
     setError(null);
     try {
@@ -60,8 +79,15 @@ export default function FormsTab({ token }: FormsTabProps) {
       setActiveForm(formData);
       setResponses(responseData);
     } catch (err: any) {
-      console.error(err);
-      setError('Could not download complete form details or responses.');
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Forms read authorization required:', err.message);
+        setActiveForm(null);
+        setResponses([]);
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Could not download complete form details or responses.');
+      }
     } finally {
       setLoadingDetails(false);
     }
@@ -110,6 +136,13 @@ export default function FormsTab({ token }: FormsTabProps) {
         </h2>
         <p className="text-xs text-gray-400 mt-1">Deploy automated feedback channels, retrieve user submissions, and view question structures.</p>
       </div>
+
+      {!hasGoogleAuth && (
+        <WorkspaceAuthBanner
+          serviceName="Google Forms"
+          description="Sign in with Google to deploy surveys, inspect form structures, and view collected responses."
+        />
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400 font-mono">

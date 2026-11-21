@@ -2,7 +2,10 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { NotificationProvider } from './context/NotificationContext';
+import { installSovereignFetchInterceptor } from './lib/sovereignSecurity';
 import './index.css';
+
+installSovereignFetchInterceptor();
 
 // Prevent ResizeObserver loop limit errors from crashing or showing generic Script errors in iframe runtimes.
 if (typeof window !== 'undefined') {

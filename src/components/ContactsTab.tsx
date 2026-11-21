@@ -5,6 +5,8 @@ import {
 import { 
   listGoogleContacts, createGoogleContact, deleteGoogleContact, PersonContact 
 } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface ContactsTabProps {
   token: string;
@@ -111,6 +113,13 @@ export default function ContactsTab({ token }: ContactsTabProps) {
         </h2>
         <p className="text-xs text-gray-400 mt-1">Manage network directories, system nodes administrators, and client connections.</p>
       </div>
+
+      {!isValidGoogleAccessToken(token) && (
+        <WorkspaceAuthBanner
+          variant="compact"
+          serviceName="Google Contacts"
+        />
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400 font-mono">

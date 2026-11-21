@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { 
   FileText, Plus, FileEdit, RefreshCw, PenTool, CheckCircle, Save 
 } from 'lucide-react';
-import { listDriveFiles, createGoogleDoc, getGoogleDocContent, appendTextToGoogleDoc, WorkspaceFile } from '../lib/workspace';
+import { listDriveFiles, createGoogleDoc, getGoogleDocContent, appendTextToGoogleDoc, isWorkspaceAuthError, WorkspaceFile } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface DocsTabProps {
   token: string;
@@ -28,8 +30,19 @@ export default function DocsTab({ token }: DocsTabProps) {
   const [textToAppend, setTextToAppend] = useState('');
   const [isAppending, setIsAppending] = useState(false);
 
+  const hasGoogleAuth = isValidGoogleAccessToken(token);
+
   // Load document list from Drive
   const loadDocsList = async () => {
+    if (!isValidGoogleAccessToken(token)) {
+      setDocs([]);
+      setSelectedDocId('');
+      setDocTitle('');
+      setDocContent('');
+      setError(null);
+      setLoadingList(false);
+      return;
+    }
     setLoadingList(true);
     setError(null);
     try {
@@ -39,9 +52,14 @@ export default function DocsTab({ token }: DocsTabProps) {
       if (filtered.length > 0 && !selectedDocId) {
         setSelectedDocId(filtered[0].id);
       }
-    } catch (err) {
-      console.error(err);
-      setError('Failed to list document nodes.');
+    } catch (err: any) {
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Docs authorization required:', err.message);
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Failed to list document nodes.');
+      }
     } finally {
       setLoadingList(false);
     }
@@ -53,7 +71,7 @@ export default function DocsTab({ token }: DocsTabProps) {
 
   // Load active doc text contents
   const loadDocContent = async () => {
-    if (!selectedDocId) return;
+    if (!selectedDocId || !isValidGoogleAccessToken(token)) return;
     setLoadingContent(true);
     setError(null);
     try {
@@ -61,8 +79,15 @@ export default function DocsTab({ token }: DocsTabProps) {
       setDocTitle(data.title);
       setDocContent(data.content);
     } catch (err: any) {
-      console.error(err);
-      setError('Failed to fetch document content buffer.');
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Docs read authorization required:', err.message);
+        setDocTitle('');
+        setDocContent('');
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Failed to fetch document content buffer.');
+      }
     } finally {
       setLoadingContent(false);
     }
@@ -133,6 +158,13 @@ export default function DocsTab({ token }: DocsTabProps) {
         </h2>
         <p className="text-xs text-gray-400 mt-1">Deploy, read, and write document nodes within the secure Google Docs workspace.</p>
       </div>
+
+      {!hasGoogleAuth && (
+        <WorkspaceAuthBanner
+          serviceName="Google Docs"
+          description="Sign in with Google to deploy, read, and append content to Google Docs."
+        />
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400">

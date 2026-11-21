@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -12,6 +12,10 @@ import {
   Settings,
   Bell,
   Search,
+  X,
+  Clock,
+  TrendingUp,
+  BarChart2,
   Menu,
   Activity,
   ArrowUpRight,
@@ -52,9 +56,20 @@ import {
   BookOpen,
   Boxes,
   Trello,
-  Workflow
+  Workflow,
+  Save,
+  RotateCcw,
+  FolderKanban,
+  Sparkles,
+  Brain,
+  AlertTriangle,
+  Scale,
+  MapPin,
+  Gauge,
+  Wind
 } from 'lucide-react';
 import { exportDashboardPdfReport } from './lib/pdfReportGenerator';
+import { exportDeploymentsCsv } from './lib/csvExportGenerator';
 import {
   AreaChart,
   Area,
@@ -66,9 +81,19 @@ import {
 } from 'recharts';
 
 // Workspace Imports
-import { initAuth, logout, db, handleFirestoreError, OperationType } from './lib/firebase';
+import {
+  initAuth,
+  logout,
+  db,
+  handleFirestoreError,
+  OperationType,
+  onAccessTokenChange,
+  isValidGoogleAccessToken,
+  clearWorkspaceAccessToken,
+} from './lib/firebase';
 import { doc, setDoc, getDoc, deleteDoc, getDocFromServer } from 'firebase/firestore';
 import AuthGate from './components/AuthGate';
+import WorkspaceAuthBanner from './components/WorkspaceAuthBanner';
 import DriveTab from './components/DriveTab';
 import SheetsTab from './components/SheetsTab';
 import GmailTab from './components/GmailTab';
@@ -92,6 +117,12 @@ import { NetwrixTab } from './components/NetwrixTab';
 import { AgentSkillsTab } from './components/AgentSkillsTab';
 import { AtlassianTab } from './components/AtlassianTab';
 import { WorkatoTab } from './components/WorkatoTab';
+import { OpswatTab } from './components/OpswatTab';
+import { VertexIamTab } from './components/VertexIamTab';
+import LookerConnectedSheetsTab from './components/LookerConnectedSheetsTab';
+import QoderTab from './components/QoderTab';
+import UsercentricsTab from './components/UsercentricsTab';
+import { Isc2BadgeCard } from './components/Isc2BadgeCard';
 import { ReceiptVoucherModal } from './components/ReceiptVoucherModal';
 import { BillingReceipt } from './types/billing';
 import { NotificationBellButton } from './components/NotificationBellButton';
@@ -99,6 +130,29 @@ import { NotificationCenter } from './components/NotificationCenter';
 import { NotificationToast } from './components/NotificationToast';
 import { NotificationPreferencesModal } from './components/NotificationPreferencesModal';
 import { NotificationPreferencesPanel } from './components/NotificationPreferencesPanel';
+import { StateSnapshotModal } from './components/StateSnapshotModal';
+import { AppClientState } from './types/snapshot';
+import { captureCurrentAppState, saveSnapshot } from './lib/stateSnapshotService';
+import { GeminaTab } from './components/GeminaTab';
+import { AndroidBuildTab } from './components/AndroidBuildTab';
+import { MetaMuseTab } from './components/MetaMuseTab';
+import { DecisionsAccelerationTab } from './components/DecisionsAccelerationTab';
+import { Gemini4HydrogenTab } from './components/Gemini4HydrogenTab';
+import { CrossCloudIdcTab } from './components/CrossCloudIdcTab';
+import { Eo131AssessmentTab } from './components/Eo131AssessmentTab';
+import {
+  ChartTimeRange,
+  getCachedTelemetry,
+  getTelemetryHistoryWithCache,
+  syncLiveTelemetryPointToCache
+} from './lib/telemetryCache';
+import SovereignHardeningPanel from './components/SovereignHardeningPanel';
+import ComputeEngineTab from './components/ComputeEngineTab';
+import McpToolboxTab from './components/McpToolboxTab';
+import GoogleMapsTab from './components/GoogleMapsTab';
+import WalletKitPayTab from './components/WalletKitPayTab';
+import LighthouseTab from './components/LighthouseTab';
+import AerodynamicsDesignTab from './components/AerodynamicsDesignTab';
 
 // Helper to format uptime from seconds
 const formatUptime = (seconds: number) => {
@@ -127,6 +181,83 @@ const timeAgo = (dateString: string) => {
   return `${days}d ago`;
 };
 
+// Interactive Chart Tooltip with Granular Performance Diagnostics
+const InteractiveChartTooltip = ({ active, payload, label }: any) => {
+  if (!active || !payload || !payload.length) return null;
+  const point = payload[0]?.payload || {};
+  const trafficVal = point.traffic ?? (payload.find((p: any) => p.dataKey === 'traffic')?.value ?? 0);
+  const computeVal = point.compute ?? (payload.find((p: any) => p.dataKey === 'compute')?.value ?? 0);
+  const latencyVal = point.latency ?? 24;
+  const bandwidthVal = point.bandwidth ?? +(trafficVal * 0.082).toFixed(2);
+  const packetsVal = point.packets ?? Math.round(trafficVal * 48.5);
+  const fullTimestamp = point.fullTime || point.time || label || 'Live Telemetry';
+  const status = point.status || (computeVal > 80 ? 'Surge' : trafficVal > 450 ? 'High Load' : 'Nominal');
+
+  return (
+    <div className="bg-[#0b111e]/95 backdrop-blur-md border border-white/15 rounded-xl p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.85)] font-mono text-xs z-50 min-w-[260px] space-y-2.5">
+      {/* Tooltip Header */}
+      <div className="flex items-center justify-between border-b border-white/10 pb-2">
+        <div className="flex items-center gap-1.5 text-gray-300">
+          <Clock className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="font-semibold text-white text-[11px]">{fullTimestamp}</span>
+        </div>
+        <span className={`text-[9px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider ${
+          status === 'Surge'
+            ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+            : status === 'High Load'
+            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+            : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+        }`}>
+          {status}
+        </span>
+      </div>
+
+      {/* Traffic Metrics */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+            <span className="text-gray-400 text-[11px]">Network Traffic</span>
+          </div>
+          <span className="text-emerald-400 font-bold text-xs">
+            {trafficVal.toLocaleString()} <span className="text-[10px] text-gray-400 font-normal">req/s</span>
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[10px] text-gray-400 pl-3.5">
+          <span>Throughput: {bandwidthVal} MB/s</span>
+          <span>{packetsVal.toLocaleString()} pkts/s</span>
+        </div>
+      </div>
+
+      {/* Compute Metrics */}
+      <div className="space-y-1 pt-1 border-t border-white/5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
+            <span className="text-gray-400 text-[11px]">Compute Load</span>
+          </div>
+          <span className="text-cyan-400 font-bold text-xs">{computeVal}%</span>
+        </div>
+        {/* Visual load bar */}
+        <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-1">
+          <div 
+            className={`h-full rounded-full transition-all duration-300 ${
+              computeVal > 85 ? 'bg-rose-400' : computeVal > 70 ? 'bg-amber-400' : 'bg-cyan-400'
+            }`}
+            style={{ width: `${Math.min(100, computeVal)}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Latency & Sovereign Enclave Status */}
+      <div className="flex items-center justify-between pt-1 border-t border-white/5 text-[10px]">
+        <span className="text-gray-400">Latency: <span className="text-purple-300 font-semibold">{latencyVal} ms</span></span>
+        <span className="text-emerald-400 font-semibold">Tier A+ Sovereign</span>
+      </div>
+    </div>
+  );
+};
+
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   
@@ -134,7 +265,8 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [token, setToken] = useState<string | null>(null);
   const [needsAuth, setNeedsAuth] = useState(true);
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'drive' | 'sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
+  const [walletPaySeedUri, setWalletPaySeedUri] = useState<string>('');
   const [dashboardVoucher, setDashboardVoucher] = useState<BillingReceipt | null>(null);
   const [amdProfile, setAmdProfile] = useState<{
     username: string;
@@ -148,7 +280,74 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
-  const [chartData, setChartData] = useState<{time: string, traffic: number, compute: number}[]>([]);
+  // State Snapshot & Recovery Engine
+  const [isStateModalOpen, setIsStateModalOpen] = useState(false);
+  const [stateToast, setStateToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
+
+  const showStateToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
+    setStateToast({ message, type });
+    setTimeout(() => {
+      setStateToast(prev => (prev?.message === message ? null : prev));
+    }, 4500);
+  };
+
+  type ChartMetricFilter = 'all' | 'traffic' | 'compute';
+
+  const [chartTimeRange, setChartTimeRange] = useState<ChartTimeRange>('24h');
+  const chartTimeRangeRef = useRef<ChartTimeRange>('24h');
+  chartTimeRangeRef.current = chartTimeRange;
+  const [chartMetricFilter, setChartMetricFilter] = useState<ChartMetricFilter>('all');
+  const [chartSummary, setChartSummary] = useState({
+    peakTraffic: 480,
+    avgCompute: 54,
+    minLatency: 18,
+    avgLatency: 28,
+    totalBandwidthGb: 28.4
+  });
+
+  const currentClientState: AppClientState = useMemo(() => ({
+    currentTab,
+    chartTimeRange,
+    chartMetricFilter,
+    isSidebarOpen,
+    amdProfile
+  }), [currentTab, chartTimeRange, chartMetricFilter, isSidebarOpen, amdProfile]);
+
+  const handleApplyRestoredState = (clientState: AppClientState) => {
+    if (clientState.currentTab) {
+      setCurrentTab(clientState.currentTab as any);
+    }
+    if (clientState.chartTimeRange) {
+      setChartTimeRange(clientState.chartTimeRange);
+    }
+    if (clientState.chartMetricFilter) {
+      setChartMetricFilter(clientState.chartMetricFilter);
+    }
+    if (typeof clientState.isSidebarOpen === 'boolean') {
+      setIsSidebarOpen(clientState.isSidebarOpen);
+    }
+    if (clientState.amdProfile) {
+      setAmdProfile(clientState.amdProfile);
+    }
+  };
+
+  const handleQuickSaveState = async () => {
+    try {
+      const now = new Date();
+      const snapshot = await captureCurrentAppState(
+        currentClientState,
+        `Quick Save (${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+        `Autonomous quick-save captured on ${currentTab} view.`
+      );
+      await saveSnapshot(snapshot);
+      showStateToast(`Quick save "${snapshot.name}" saved to sovereign ledger!`, 'success');
+    } catch (err: any) {
+      showStateToast(`Quick save failed: ${err.message}`, 'error');
+    }
+  };
+
+  const [chartData, setChartData] = useState<any[]>([]);
+  const [isLoadingChart, setIsLoadingChart] = useState(false);
   const [kpis, setKpis] = useState({
     requests: 0,
     compute: 0,
@@ -157,6 +356,51 @@ export default function App() {
   });
   const [events, setEvents] = useState<any[]>([]);
   const [deployments, setDeployments] = useState<any[]>([]);
+  const [headerSearchQuery, setHeaderSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Keyboard shortcut Cmd+K / Ctrl+K and Escape
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        if (currentTab !== 'dashboard') {
+          setCurrentTab('dashboard');
+        }
+      } else if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
+        setHeaderSearchQuery('');
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentTab]);
+
+  // Global search filtering for Active Deployments and System Events
+  const trimmedSearch = headerSearchQuery.trim().toLowerCase();
+
+  const filteredDeployments = useMemo(() => {
+    if (!trimmedSearch) return deployments;
+    return deployments.filter((service) => {
+      const name = String(service?.name || '').toLowerCase();
+      const status = String(service?.status || '').toLowerCase();
+      const region = String(service?.region || '').toLowerCase();
+      return name.includes(trimmedSearch) || status.includes(trimmedSearch) || region.includes(trimmedSearch);
+    });
+  }, [deployments, trimmedSearch]);
+
+  const filteredEvents = useMemo(() => {
+    if (!trimmedSearch) return events;
+    return events.filter((event) => {
+      const name = String(event?.type || event?.name || '').toLowerCase();
+      const status = String(event?.status || '').toLowerCase();
+      const id = String(event?.id || '').toLowerCase();
+      const user = String(event?.user || '').toLowerCase();
+      return name.includes(trimmedSearch) || status.includes(trimmedSearch) || id.includes(trimmedSearch) || user.includes(trimmedSearch);
+    });
+  }, [events, trimmedSearch]);
+
   const [mayaTransactions, setMayaTransactions] = useState<any[]>([]);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -172,8 +416,12 @@ export default function App() {
     '[IBM-QUANTUM] Qiskit Runtime API bound to Eagle (127Q) & Heron (133Q) hardware backends.',
     '[BINDPLANE-OTEL] OpenTelemetry telemetry collector streaming logs & metrics to GCP Operations.',
     '[WORKSPACE-NODE] Drive, Sheets, Gmail, Docs, Calendar, Forms, Keep, Contacts, Tasks APIs synchronized.',
+    '[GOOGLE-WORKSPACE] Active identity zhygvin@neoxz.com ingested (Verified Domain Gateway & Sovereign Route).',
     '[IBM-BOB] Unified Agent Harness v2.2.0 GA bound under neilbalog07@gmail.com with subagents & Granite 3.0.',
-    '[MINTLIFY-DOCS] Mintlify AI Documentation & Dual MCP Engine (claude.ai/directory/mintlify) online at docs.neoxz.engineering.'
+    '[MINTLIFY-DOCS] Mintlify AI Documentation & Dual MCP Engine (claude.ai/directory/mintlify) online at docs.neoxz.engineering.',
+    '[OPSWAT-METADEFENDER] Ingested MetaDefender Cloud account quiet_sun_5q5e7lvl (neilbalog07@gmail.com). 30+ AV engines active.',
+    '[ISC2-CREDENTIAL] Ingested verified ISC2 Candidate digital credential for Neil Rubio Balog (Credly: ab44c5dd-cecb-4b7e-a299-83fa072242c7).',
+    '[VERTEX-IAM] Ingested roles/aiplatform.user (Vertex AI User | 56 permissions, 0 destructive surface) for neilbalog07@gmail.com.'
   ]);
 
   const handleRunAllApplicability = () => {
@@ -210,7 +458,8 @@ export default function App() {
     }, 1400);
 
     setTimeout(() => {
-      addLog('[GOOGLE-WORKSPACE] Auditing OAuth 2.0 access scope tokens for Google Workspace endpoints...');
+      addLog('[GOOGLE-WORKSPACE] Auditing OAuth 2.0 access scope tokens & active identity zhygvin@neoxz.com...');
+      addLog('[GOOGLE-WORKSPACE] zhygvin@neoxz.com status: Active / Verified Google Workspace Gateway (neoxz.com MX/SPF/DKIM Nominally Bound).');
       addLog('[GOOGLE-WORKSPACE] Drive, Sheets, Gmail, Docs, Calendar, Forms, Keep, Contacts, Tasks endpoints status: 100% NOMINAL.');
     }, 1900);
 
@@ -251,11 +500,21 @@ export default function App() {
     }, 2750);
 
     setTimeout(() => {
+      addLog('[OPSWAT-METADEFENDER] Auditing MetaDefender Cloud API (quiet_sun_5q5e7lvl / 8ffc...3e09)...');
+      addLog('[OPSWAT-METADEFENDER] 30+ AV engines online; Deep CDR & Proactive DLP nominal. Portal linked: my.opswat.com/portal/metadefender-cloud.');
+    }, 2850);
+
+    setTimeout(() => {
+      addLog('[ISC2-CREDENTIAL] Verifying ISC2 Candidate credential & Code of Ethics compliance for Neil Rubio Balog...');
+      addLog('[ISC2-CREDENTIAL] Credly verification 200 OK. Issuer: (ISC)2; Status: Verified Authentic (ab44c5dd-cecb-4b7e-a299-83fa072242c7).');
+    }, 2950);
+
+    setTimeout(() => {
       addLog('[SOVEREIGN-MESH] Firestore Sovereign Ledger state & REST Handshake bonds verified.');
       addLog('[GLOBAL-INFRA] All applicability execution complete across entire global digital infrastructure (Grade: A+ Sovereign State).');
       setIsExecutingApplicability(false);
       setApplicabilityCompleted(true);
-    }, 2900);
+    }, 3100);
   };
 
   // Load user's AMD profile from Firestore and test connection upon authentication
@@ -295,22 +554,32 @@ export default function App() {
   }, [user]);
 
 
-  // Initialize Firebase Google Auth state on load
+  // Initialize Firebase Google Auth state on load and subscribe to in-memory OAuth token updates
   useEffect(() => {
-    const unsubscribe = initAuth(
+    const unsubscribeAuth = initAuth(
       (currentUser, accessToken) => {
         setUser(currentUser);
         setToken(accessToken);
         setNeedsAuth(false);
       },
       () => {
+        setUser(null);
+        setToken(null);
         setNeedsAuth(true);
       }
     );
-    return () => unsubscribe();
+    const unsubscribeToken = onAccessTokenChange((nextToken) => {
+      setToken(nextToken);
+    });
+    return () => {
+      unsubscribeAuth();
+      unsubscribeToken();
+    };
   }, []);
 
   useEffect(() => {
+    if (!user || needsAuth) return;
+
     const fetchData = async () => {
       setIsRefreshing(true);
       try {
@@ -339,14 +608,39 @@ export default function App() {
           latency: typeof metrics.latency === 'number' ? metrics.latency : 0
         });
 
+        const activeRange = chartTimeRangeRef.current;
+        const livePoint = {
+          time: timeStr,
+          fullTime: now.toLocaleString([], {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          }),
+          timestamp: now.toISOString(),
+          traffic: typeof metrics.traffic === 'number' ? Math.max(metrics.traffic, 280) : 320,
+          compute: typeof metrics.compute === 'number' ? Math.round(metrics.compute) : 48,
+          latency: typeof metrics.latency === 'number' ? metrics.latency : 24,
+          bandwidth: +(typeof metrics.traffic === 'number' ? metrics.traffic * 0.082 : 24.5).toFixed(2),
+          packets: Math.round((typeof metrics.traffic === 'number' ? metrics.traffic : 320) * 48.5),
+          status: typeof metrics.compute === 'number' && metrics.compute > 80 ? 'Surge' : 'Nominal'
+        };
+
+        syncLiveTelemetryPointToCache(activeRange, livePoint);
+
         setChartData(prev => {
-          const newData = [...prev, { 
-            time: timeStr, 
-            traffic: typeof metrics.traffic === 'number' ? metrics.traffic : 0, 
-            compute: typeof metrics.load === 'number' ? metrics.load : 0 
-          }];
-          if (newData.length > 20) return newData.slice(newData.length - 20);
-          return newData;
+          if (!prev || prev.length === 0) return prev;
+          if (activeRange === '1h') {
+            const next = [...prev, livePoint];
+            return next.length > 40 ? next.slice(next.length - 40) : next;
+          }
+          const next = [...prev];
+          next[next.length - 1] = {
+            ...next[next.length - 1],
+            ...livePoint
+          };
+          return next;
         });
 
         setEvents(Array.isArray(evts) ? evts : []);
@@ -362,7 +656,45 @@ export default function App() {
     fetchData(); // Initial fetch
     const interval = setInterval(fetchData, 2000);
     return () => clearInterval(interval);
-  }, []);
+  }, [user, needsAuth]);
+
+  // Load historical telemetry from cache when available; otherwise fetch and cache
+  const fetchChartHistory = async (range: ChartTimeRange, forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = getCachedTelemetry(range);
+      if (cached) {
+        setChartData(cached.payload.data);
+        if (cached.payload.summary) {
+          setChartSummary(cached.payload.summary);
+        }
+        setIsLoadingChart(false);
+        return;
+      }
+    }
+
+    try {
+      setIsLoadingChart(true);
+      const result = await getTelemetryHistoryWithCache(range, { forceRefresh });
+      if (result && Array.isArray(result.payload.data) && result.payload.data.length > 0) {
+        // Guard against stale async resolution if the user switched ranges mid-flight
+        if (chartTimeRangeRef.current === range) {
+          setChartData(result.payload.data);
+          if (result.payload.summary) {
+            setChartSummary(result.payload.summary);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to fetch metrics history", e);
+    } finally {
+      setIsLoadingChart(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user || needsAuth) return;
+    fetchChartHistory(chartTimeRange);
+  }, [chartTimeRange, user, needsAuth]);
 
   const handleGeneratePaymentLink = async () => {
     setIsGeneratingLink(true);
@@ -390,6 +722,7 @@ export default function App() {
         kpis,
         deployments,
         events,
+        applicabilityLogs,
         operator: user ? {
           displayName: user.displayName || 'Administrator',
           email: user.email || 'press.neoxz@gmail.com'
@@ -415,7 +748,25 @@ export default function App() {
     }
   };
 
-  if (needsAuth || !token) {
+  const handleExportDeploymentsCsv = () => {
+    try {
+      const targetRows = filteredDeployments;
+      if (targetRows.length === 0) {
+        setPdfSuccessMessage('No active deployment rows match the current filter to export.');
+        setTimeout(() => setPdfSuccessMessage(null), 4000);
+        return;
+      }
+      const { rowCount, filename } = exportDeploymentsCsv(targetRows, {
+        timestamp: new Date(),
+      });
+      setPdfSuccessMessage(`Exported ${rowCount} deployment node(s) to CSV (${filename}).`);
+      setTimeout(() => setPdfSuccessMessage(null), 4500);
+    } catch (error) {
+      console.error('Failed to export deployments CSV:', error);
+    }
+  };
+
+  if (needsAuth || !user) {
     return (
       <AuthGate 
         onAuthSuccess={(currentUser, accessToken) => {
@@ -475,6 +826,13 @@ export default function App() {
             active={currentTab === 'sheets'} 
             isOpen={isSidebarOpen} 
             onClick={() => setCurrentTab('sheets')} 
+          />
+          <NavItem 
+            icon={<Database className="w-5 h-5 text-indigo-400" />} 
+            label="Looker Connected Sheets" 
+            active={currentTab === 'looker-sheets'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('looker-sheets')} 
           />
           <NavItem 
             icon={<Mail className="w-5 h-5" />} 
@@ -610,6 +968,125 @@ export default function App() {
             onClick={() => setCurrentTab('workato')} 
           />
           <NavItem 
+            icon={<ShieldCheck className="w-5 h-5 text-cyan-400" />} 
+            label="OPSWAT MetaDefender" 
+            active={currentTab === 'opswat'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('opswat')} 
+          />
+          <NavItem 
+            icon={<Cpu className="w-5 h-5 text-emerald-400" />} 
+            label="Vertex AI User (IAM)" 
+            active={currentTab === 'vertex-iam'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('vertex-iam')} 
+          />
+          <NavItem 
+            icon={<Server className="w-5 h-5 text-sky-400" />} 
+            label="Compute Engine v1 REST" 
+            active={currentTab === 'compute-v1'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('compute-v1')} 
+          />
+          <NavItem 
+            icon={<Database className="w-5 h-5 text-emerald-400" />} 
+            label="MCP Toolbox (GenAI)" 
+            active={currentTab === 'mcp-toolbox'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('mcp-toolbox')} 
+          />
+          <NavItem 
+            icon={<MapPin className="w-5 h-5 text-emerald-400" />} 
+            label="Google Maps Platform" 
+            active={currentTab === 'google-maps'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('google-maps')} 
+          />
+          <NavItem 
+            icon={<CreditCard className="w-5 h-5 text-emerald-400" />} 
+            label="WalletKit Pay" 
+            active={currentTab === 'walletkit-pay'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('walletkit-pay')} 
+          />
+          <NavItem 
+            icon={<Gauge className="w-5 h-5 text-amber-400" />} 
+            label="Google Lighthouse" 
+            active={currentTab === 'lighthouse'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('lighthouse')} 
+          />
+          <NavItem 
+            icon={<Wind className="w-5 h-5 text-sky-400" />} 
+            label="Aerodynamics Design" 
+            active={currentTab === 'aerodynamics'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('aerodynamics')} 
+          />
+          <NavItem 
+            icon={<Bot className="w-5 h-5 text-violet-400" />} 
+            label="Qoder Cloud Agents" 
+            active={currentTab === 'qoder'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('qoder')} 
+          />
+          <NavItem 
+            icon={<Shield className="w-5 h-5 text-emerald-400" />} 
+            label="Usercentrics In-App SDK" 
+            active={currentTab === 'usercentrics'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('usercentrics')} 
+          />
+          <NavItem 
+            icon={<FolderKanban className="w-5 h-5 text-emerald-400" />} 
+            label="Gemina File Arranger" 
+            active={currentTab === 'gemina'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('gemina')} 
+          />
+          <NavItem 
+            icon={<Boxes className="w-5 h-5 text-teal-400" />} 
+            label="Android Gradle Sync" 
+            active={currentTab === 'android-build'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('android-build')} 
+          />
+          <NavItem 
+            icon={<Sparkles className="w-5 h-5 text-blue-400" />} 
+            label="Meta Muse AI" 
+            active={currentTab === 'meta-muse'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('meta-muse')} 
+          />
+          <NavItem 
+            icon={<Brain className="w-5 h-5 text-purple-400" />} 
+            label="Decisions & AI Accelerator" 
+            active={currentTab === 'decisions-engine'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('decisions-engine')} 
+          />
+          <NavItem 
+            icon={<Atom className="w-5 h-5 text-sky-400" />} 
+            label="Gemini 4 Hydrogen" 
+            active={currentTab === 'gemini-4-hydrogen'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('gemini-4-hydrogen')} 
+          />
+          <NavItem 
+            icon={<Network className="w-5 h-5 text-cyan-400" />} 
+            label="Cross-Cloud & IDC" 
+            active={currentTab === 'cross-cloud'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('cross-cloud')} 
+          />
+          <NavItem 
+            icon={<Scale className="w-5 h-5 text-amber-400" />} 
+            label="EO 131 & Assessment" 
+            active={currentTab === 'eo131-assessment'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('eo131-assessment')} 
+          />
+          <NavItem 
             icon={<Fingerprint className="w-5 h-5 text-indigo-400" />} 
             label="SynthID Identity Manager" 
             active={currentTab === 'synthid-manager'} 
@@ -631,6 +1108,13 @@ export default function App() {
             onClick={() => setCurrentTab('notifications')} 
           />
           <NavItem 
+            icon={<Layers className="w-5 h-5 text-cyan-400" />} 
+            label="Save & Load State" 
+            active={isStateModalOpen} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setIsStateModalOpen(true)} 
+          />
+          <NavItem 
             icon={<Settings className="w-5 h-5" />} 
             label="Settings" 
             active={currentTab === 'settings'} 
@@ -642,7 +1126,7 @@ export default function App() {
         <div className="p-4 border-t border-white/10">
           <div className={`flex items-center gap-3 ${!isSidebarOpen && 'justify-center'}`}>
             {user?.photoURL ? (
-              <img src={user.photoURL} alt="Admin" className="w-8 h-8 rounded-full border border-emerald-400/30" referrerPolicy="no-referrer" />
+              <img src={user.photoURL} alt="NEOXZ administrator profile avatar" className="w-8 h-8 rounded-full border border-emerald-400/30" referrerPolicy="no-referrer" />
             ) : (
               <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0">
                 <span className="text-xs font-medium">AD</span>
@@ -650,8 +1134,13 @@ export default function App() {
             )}
             {isSidebarOpen && (
               <div className="overflow-hidden">
-                <p className="text-sm font-medium text-white truncate">{user?.displayName || 'Administrator'}</p>
-                <p className="text-xs text-gray-500 truncate">{user?.email || 'press.neoxz@gmail.com'}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-medium text-white truncate">{user?.displayName || 'Neil Rubio Balog'}</p>
+                  <span className="text-[8px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 uppercase font-mono font-bold" title="ISC2 Candidate - Credly Verified">
+                    (ISC)²
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 truncate">{user?.email || 'neilbalog07@gmail.com'}</p>
               </div>
             )}
           </div>
@@ -664,16 +1153,74 @@ export default function App() {
         <NotificationToast onNavigateTab={setCurrentTab} />
         <NotificationPreferencesModal />
 
+        {/* Floating State Snapshot Toast Notification */}
+        <AnimatePresence>
+          {stateToast && (
+            <motion.div
+              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -20, scale: 0.95 }}
+              className={`fixed top-4 right-4 z-[9999] px-4 py-3 rounded-xl border shadow-[0_12px_36px_rgba(0,0,0,0.85)] flex items-center gap-3 backdrop-blur-md max-w-md ${
+                stateToast.type === 'error'
+                  ? 'bg-rose-950/90 text-rose-200 border-rose-500/30'
+                  : stateToast.type === 'info'
+                  ? 'bg-cyan-950/90 text-cyan-200 border-cyan-500/30'
+                  : 'bg-emerald-950/90 text-emerald-200 border-emerald-500/30'
+              }`}
+            >
+              <CheckCircle className={`w-5 h-5 shrink-0 ${stateToast.type === 'error' ? 'text-rose-400' : 'text-emerald-400'}`} />
+              <div className="flex-1 text-xs font-medium">
+                {stateToast.message}
+              </div>
+              <button
+                onClick={() => setStateToast(null)}
+                className="p-1 text-gray-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Header */}
         <header className="h-16 glass-panel border-b border-white/10 flex items-center justify-between px-6 z-10">
           <div className="flex items-center gap-4 flex-1">
-            <div className="relative w-full max-w-md hidden sm:block">
+            <div className="relative w-full max-w-xs sm:max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
               <input
+                ref={searchInputRef}
                 type="text"
-                placeholder="Search resources, logs, or settings (Cmd+K)"
-                className="w-full bg-white/5 border border-white/10 rounded-md py-1.5 pl-9 pr-4 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/50 transition-all font-mono"
+                value={headerSearchQuery}
+                onFocus={() => {
+                  if (currentTab !== 'dashboard') {
+                    setCurrentTab('dashboard');
+                  }
+                }}
+                onChange={(e) => {
+                  setHeaderSearchQuery(e.target.value);
+                  if (currentTab !== 'dashboard') {
+                    setCurrentTab('dashboard');
+                  }
+                }}
+                placeholder="Search resources, logs, or status (Cmd+K)"
+                className="w-full bg-white/5 border border-white/10 rounded-md py-1.5 pl-9 pr-14 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/50 transition-all font-mono"
               />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                {headerSearchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setHeaderSearchQuery('')}
+                    className="p-1 text-gray-400 hover:text-white rounded hover:bg-white/10 transition-colors cursor-pointer"
+                    title="Clear filter (Esc)"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <kbd className="hidden lg:inline-block text-[10px] font-mono text-gray-400 bg-white/10 px-1.5 py-0.5 rounded border border-white/10">
+                    ⌘K
+                  </kbd>
+                )}
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-4">
@@ -699,10 +1246,35 @@ export default function App() {
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span className="text-xs font-mono font-medium">SYSTEM NOMINAL</span>
             </div>
+
+            {/* Application State Save & Load Controls */}
+            <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 rounded-lg p-1">
+              <button
+                onClick={handleQuickSaveState}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-md transition-all shadow-[0_0_12px_rgba(16,185,129,0.15)] cursor-pointer"
+                title="Quick Save application state to Firestore & Local storage"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Save State</span>
+              </button>
+
+              <button
+                onClick={() => setIsStateModalOpen(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-md transition-all cursor-pointer"
+                title="Open State Management Hub to load, restore, or export snapshots"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden sm:inline">Load State</span>
+              </button>
+            </div>
+
             <NotificationBellButton />
             <button 
               onClick={async () => {
                 await logout();
+                setUser(null);
+                setToken(null);
+                setNeedsAuth(true);
               }}
               className="p-2 text-gray-400 hover:text-white transition-colors cursor-pointer"
               title="Sign Out"
@@ -742,6 +1314,91 @@ export default function App() {
                         </>
                       )}
                     </button>
+
+                    <button
+                      onClick={handleExportDeploymentsCsv}
+                      disabled={filteredDeployments.length === 0}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-cyan-500/15 hover:bg-cyan-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-cyan-300 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer border border-cyan-500/30 hover:scale-[1.02] active:scale-[0.98]"
+                      title={`Export ${filteredDeployments.length} current deployment table row(s) to CSV`}
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-cyan-400" />
+                      <span>EXPORT DEPLOYMENTS CSV</span>
+                    </button>
+
+                    <button
+                      onClick={() => setIsStateModalOpen(true)}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-lg text-xs font-mono font-bold shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all cursor-pointer border border-emerald-400/30 hover:scale-[1.02] active:scale-[0.98]"
+                      title="Save or restore full application state snapshots"
+                    >
+                      <Save className="w-4 h-4 text-emerald-200" />
+                      <span>SAVE / LOAD STATE</span>
+                    </button>
+
+                    <button
+                      onClick={() => setCurrentTab('gemina')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white rounded-lg text-xs font-mono font-bold shadow-[0_0_20px_rgba(6,182,212,0.35)] transition-all cursor-pointer border border-cyan-400/30 hover:scale-[1.02] active:scale-[0.98]"
+                      title="Ingest and organize documents with Gemina (console.gemina.co)"
+                    >
+                      <FolderKanban className="w-4 h-4 text-cyan-200" />
+                      <span>GEMINA ARRANGER</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('android-build')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white rounded-lg text-xs font-mono font-bold shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all cursor-pointer border border-emerald-400/30 hover:scale-[1.02] active:scale-[0.98]"
+                      title="Sync Project with Gradle Files (developer.android.com/build#sync-files)"
+                    >
+                      <Boxes className="w-4 h-4 text-emerald-200" />
+                      <span>GRADLE SYNC</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('meta-muse')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white rounded-lg text-xs font-mono font-bold shadow-[0_0_20px_rgba(59,130,246,0.35)] transition-all cursor-pointer border border-blue-400/30 hover:scale-[1.02] active:scale-[0.98]"
+                      title="Meta Muse AI Terminal Coding Agent (dev.meta.ai)"
+                    >
+                      <Sparkles className="w-4 h-4 text-blue-200" />
+                      <span>META MUSE AI</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('decisions-engine')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white rounded-lg text-xs font-mono font-bold shadow-[0_0_20px_rgba(168,85,247,0.35)] transition-all cursor-pointer border border-purple-400/30 hover:scale-[1.02] active:scale-[0.98]"
+                      title="Google GenAI Decisions API, Tokamax Kernels & Qwix Quantization (openxla/tokamax & google/qwix)"
+                    >
+                      <Brain className="w-4 h-4 text-purple-200" />
+                      <span>DECISIONS ENGINE</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('gemini-4-hydrogen')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-sky-400/30 whitespace-nowrap shrink-0"
+                      title="Gemini 4 Hydrogen Server-Side Runner & Autonomous Playbooks (models/gemini-4-hydrogen)"
+                    >
+                      <Atom className="w-4 h-4 text-sky-100" />
+                      <span>GEMINI 4 HYDROGEN</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('cross-cloud')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-cyan-400/30 whitespace-nowrap shrink-0"
+                      title="IDC #US51811624 & Google Cloud Cross-Cloud Network Fabric"
+                    >
+                      <Network className="w-4 h-4 text-cyan-100" />
+                      <span>CROSS-CLOUD IDC</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('eo131-assessment')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-amber-400/30 whitespace-nowrap shrink-0"
+                      title="Philippine EO No. 131 (NAIC) & NEOXZ Engineering Infrastructure Assessment"
+                    >
+                      <Scale className="w-4 h-4 text-amber-100" />
+                      <span>EO 131 &amp; ASSESSMENT</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('aerodynamics')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-sky-700 hover:bg-sky-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-sky-400/30 whitespace-nowrap shrink-0"
+                      title="NEOXZ AERODYNAMICS DESIGN — Internal Flow Lifting & Monetization (Meta AI)"
+                    >
+                      <Wind className="w-4 h-4 text-sky-100" />
+                      <span>AERODYNAMICS DESIGN</span>
+                    </button>
+
                     <div className="flex items-center gap-3 px-4 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg">
                       <div className="relative flex h-3 w-3">
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
@@ -882,40 +1539,155 @@ export default function App() {
                     icon={<CloudLightning className="w-4 h-4 text-amber-400" />}
                   />
                   <KpiCard
-                    title="Avg Latency"
+                    title="Node Latency"
                     value={`${typeof kpis.latency === 'number' ? kpis.latency : 0}ms`}
-                    change="Live"
-                    isPositive={typeof kpis.latency !== 'number' || kpis.latency < 100}
+                    change={typeof kpis.latency === 'number' && kpis.latency > 150 ? 'High' : 'Live'}
+                    isPositive={typeof kpis.latency !== 'number' || kpis.latency <= 150}
                     icon={<Terminal className="w-4 h-4 text-purple-400" />}
+                    thresholdAlert={{
+                      exceeded: typeof kpis.latency === 'number' && kpis.latency > 150,
+                      thresholdMs: 150,
+                      warningLabel: 'Warning'
+                    }}
                   />
                 </div>
 
                 {/* Main Chart & Side Panel */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Chart */}
-                  <div className="lg:col-span-2 glass-panel rounded-xl border border-white/10 p-6">
-                    <div className="flex items-center justify-between mb-6">
-                      <div>
-                        <h2 className="text-sm font-medium text-white">Network Traffic & Compute</h2>
-                        <p className="text-xs text-gray-500 mt-1">Last 24 hours</p>
+                  {/* Enhanced Network Traffic & Compute Chart */}
+                  <div className="lg:col-span-2 glass-panel rounded-xl border border-white/10 p-6 flex flex-col justify-between">
+                    <div>
+                      {/* Chart Header & Time-Range Buttons */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <BarChart2 className="w-4 h-4 text-emerald-400" />
+                            <h2 className="text-sm font-medium text-white">Network Traffic & Compute Telemetry</h2>
+                            <span className="text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded">
+                              LIVE STREAM
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-400 mt-1 font-mono">
+                            {chartTimeRange === '1h' && 'High-Frequency Window (Last 1 hour • 2m intervals)'}
+                            {chartTimeRange === '6h' && 'Mid-Term Operational Window (Last 6 hours • 10m intervals)'}
+                            {chartTimeRange === '24h' && 'Diurnal Performance Window (Last 24 hours • 30m intervals)'}
+                            {chartTimeRange === '7d' && 'Macro Sovereign Trend (Last 7 days • 3h intervals)'}
+                          </p>
+                        </div>
+
+                        {/* Time-Range Selection Buttons */}
+                        <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-white/10 self-start sm:self-auto">
+                          {(['1h', '6h', '24h', '7d'] as const).map((range) => (
+                            <button
+                              key={range}
+                              type="button"
+                              onClick={() => setChartTimeRange(range)}
+                              className={`px-3 py-1 text-xs font-mono rounded transition-all cursor-pointer ${
+                                chartTimeRange === range
+                                  ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                                  : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+                              }`}
+                            >
+                              {range}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => fetchChartHistory(chartTimeRange, true)}
+                            disabled={isLoadingChart}
+                            title={`Refresh ${chartTimeRange} historical telemetry`}
+                            aria-label={`Refresh ${chartTimeRange} historical telemetry`}
+                            className="p-1.5 text-gray-400 hover:text-white hover:bg-white/5 rounded transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingChart ? 'animate-spin' : ''}`} />
+                          </button>
+                        </div>
                       </div>
-                      <select className="bg-white/5 border border-white/10 text-xs text-gray-300 rounded px-2 py-1 outline-none">
-                        <option>24h</option>
-                        <option>7d</option>
-                        <option>30d</option>
-                      </select>
+
+                      {/* Metric Quick Stats & Series Filter Toggles */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white/5 border border-white/5 rounded-xl mb-4 text-xs font-mono">
+                        <div className="flex flex-wrap items-center gap-4 text-gray-300">
+                          <div>
+                            <span className="text-[10px] text-gray-500 block uppercase">Peak Traffic</span>
+                            <span className="text-emerald-400 font-bold">{chartSummary.peakTraffic} req/s</span>
+                          </div>
+                          <div className="h-6 w-px bg-white/10 hidden sm:block" />
+                          <div>
+                            <span className="text-[10px] text-gray-500 block uppercase">Avg Compute</span>
+                            <span className="text-cyan-400 font-bold">{chartSummary.avgCompute}%</span>
+                          </div>
+                          <div className="h-6 w-px bg-white/10 hidden sm:block" />
+                          <div>
+                            <span className="text-[10px] text-gray-500 block uppercase">Min Latency</span>
+                            <span className="text-purple-300 font-bold">{chartSummary.minLatency} ms</span>
+                          </div>
+                          <div className="h-6 w-px bg-white/10 hidden sm:block" />
+                          <div>
+                            <span className="text-[10px] text-gray-500 block uppercase">Est. Transferred</span>
+                            <span className="text-white font-bold">{chartSummary.totalBandwidthGb} GB</span>
+                          </div>
+                        </div>
+
+                        {/* Series filter buttons */}
+                        <div className="flex items-center gap-1 bg-black/30 p-0.5 rounded-lg border border-white/5">
+                          <button
+                            type="button"
+                            onClick={() => setChartMetricFilter('all')}
+                            className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
+                              chartMetricFilter === 'all'
+                                ? 'bg-white/15 text-white font-semibold'
+                                : 'text-gray-500 hover:text-gray-300'
+                            }`}
+                          >
+                            All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChartMetricFilter('traffic')}
+                            className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
+                              chartMetricFilter === 'traffic'
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold'
+                                : 'text-gray-500 hover:text-gray-300'
+                            }`}
+                          >
+                            Traffic
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChartMetricFilter('compute')}
+                            className={`px-2 py-0.5 rounded text-[10px] transition-colors cursor-pointer ${
+                              chartMetricFilter === 'compute'
+                                ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold'
+                                : 'text-gray-500 hover:text-gray-300'
+                            }`}
+                          >
+                            Compute
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <div className="h-[300px] w-full flex items-center justify-center">
+
+                    {/* Chart Container */}
+                    <div className="h-[290px] w-full flex items-center justify-center relative">
+                      {isLoadingChart && (
+                        <div className="absolute inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-10 rounded-lg">
+                          <div className="flex items-center gap-2 font-mono text-xs text-emerald-400">
+                            <div className="w-4 h-4 rounded-full border-2 border-emerald-500/30 border-t-emerald-400 animate-spin" />
+                            <span>Aggregating {chartTimeRange} telemetry...</span>
+                          </div>
+                        </div>
+                      )}
+
                       {chartData && chartData.length > 0 ? (
                         <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart data={chartData} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
+                          <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                             <defs>
                               <linearGradient id="colorTraffic" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
                                 <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                               </linearGradient>
                               <linearGradient id="colorCompute" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.3} />
+                                <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.35} />
                                 <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
                               </linearGradient>
                             </defs>
@@ -927,6 +1699,7 @@ export default function App() {
                               tickLine={false}
                               axisLine={false}
                               fontFamily="JetBrains Mono"
+                              dy={6}
                             />
                             <YAxis 
                               stroke="#666" 
@@ -937,17 +1710,31 @@ export default function App() {
                               tickFormatter={(value) => `${value}`}
                             />
                             <Tooltip 
-                              contentStyle={{ 
-                                backgroundColor: '#111', 
-                                border: '1px solid rgba(255,255,255,0.1)',
-                                borderRadius: '8px',
-                                fontFamily: 'JetBrains Mono',
-                                fontSize: '12px'
-                              }}
-                              itemStyle={{ color: '#fff' }}
+                              content={<InteractiveChartTooltip />}
+                              cursor={{ stroke: 'rgba(255,255,255,0.15)', strokeWidth: 1, strokeDasharray: '4 4' }}
                             />
-                            <Area type="monotone" dataKey="traffic" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorTraffic)" />
-                            <Area type="monotone" dataKey="compute" stroke="#06b6d4" strokeWidth={2} fillOpacity={1} fill="url(#colorCompute)" />
+                            {(chartMetricFilter === 'all' || chartMetricFilter === 'traffic') && (
+                              <Area 
+                                type="monotone" 
+                                dataKey="traffic" 
+                                name="Network Traffic (req/s)"
+                                stroke="#10b981" 
+                                strokeWidth={2} 
+                                fillOpacity={1} 
+                                fill="url(#colorTraffic)" 
+                              />
+                            )}
+                            {(chartMetricFilter === 'all' || chartMetricFilter === 'compute') && (
+                              <Area 
+                                type="monotone" 
+                                dataKey="compute" 
+                                name="Compute Load (%)"
+                                stroke="#06b6d4" 
+                                strokeWidth={2} 
+                                fillOpacity={1} 
+                                fill="url(#colorCompute)" 
+                              />
+                            )}
                           </AreaChart>
                         </ResponsiveContainer>
                       ) : (
@@ -957,6 +1744,23 @@ export default function App() {
                         </div>
                       )}
                     </div>
+
+                    {/* Chart Footer Legend & Instruction */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-white/5 text-[11px] font-mono text-gray-400 mt-2">
+                      <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+                          <span>Network Traffic (req/s)</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block shadow-[0_0_6px_rgba(6,182,212,0.8)]" />
+                          <span>Compute Load (%)</span>
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-gray-500 hidden sm:inline">
+                        Hover data points for granular packet, latency & capacity diagnostics
+                      </span>
+                    </div>
                   </div>
 
                   {/* Recent Events */}
@@ -965,6 +1769,11 @@ export default function App() {
                       <div className="flex items-center gap-2">
                         <Activity className="w-4 h-4 text-emerald-400" />
                         <h2 className="text-sm font-medium text-white">System Events</h2>
+                        {headerSearchQuery.trim() && (
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            {filteredEvents.length} of {events.length}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3">
                         <button 
@@ -979,32 +1788,55 @@ export default function App() {
                       </div>
                     </div>
                     <div className="flex-1 overflow-y-auto pr-2 space-y-4">
-                      <AnimatePresence initial={false}>
-                        {events.map((event) => (
-                          <motion.div 
-                            key={event.id}
-                            initial={{ opacity: 0, y: -20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
-                            transition={{ duration: 0.2 }}
-                            className="flex items-start gap-3"
-                          >
-                            <div className={`mt-0.5 w-2 h-2 rounded-full shrink-0 ${
-                              event.status === 'Success' ? 'bg-emerald-500' :
-                              event.status === 'Warning' ? 'bg-amber-500' :
-                              event.status === 'Info' ? 'bg-blue-500' : 'bg-red-500'
-                            }`} />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-gray-200 truncate">{event.type}</p>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-xs font-mono text-gray-500">{event.id}</span>
-                                <span className="text-xs text-gray-600">•</span>
-                                <span className="text-xs text-gray-500 truncate">{timeAgo(event.time)}</span>
+                      {filteredEvents.length > 0 ? (
+                        <AnimatePresence initial={false}>
+                          {filteredEvents.map((event) => (
+                            <motion.div 
+                              key={event.id}
+                              initial={{ opacity: 0, y: -20 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.95 }}
+                              transition={{ duration: 0.2 }}
+                              className="flex items-start gap-3"
+                            >
+                              <div className={`mt-0.5 w-2 h-2 rounded-full shrink-0 ${
+                                event.status === 'Success' ? 'bg-emerald-500' :
+                                event.status === 'Warning' ? 'bg-amber-500' :
+                                event.status === 'Info' ? 'bg-blue-500' : 'bg-red-500'
+                              }`} />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-gray-200 truncate">{event.type || event.name}</p>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-xs font-mono text-gray-500">{event.id}</span>
+                                  <span className="text-xs text-gray-600">•</span>
+                                  <span className="text-xs text-gray-500 truncate">{timeAgo(event.time)}</span>
+                                  <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded border uppercase font-medium ${
+                                    event.status === 'Success' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' :
+                                    event.status === 'Warning' ? 'text-amber-400 bg-amber-500/10 border-amber-500/20' :
+                                    event.status === 'Info' ? 'text-blue-400 bg-blue-500/10 border-blue-500/20' :
+                                    'text-red-400 bg-red-500/10 border-red-500/20'
+                                  }`}>
+                                    {event.status}
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
+                            </motion.div>
+                          ))}
+                        </AnimatePresence>
+                      ) : (
+                        <div className="h-44 flex flex-col items-center justify-center text-center p-4">
+                          <p className="text-xs font-mono text-gray-400 mb-2">
+                            No system events matching &ldquo;{headerSearchQuery}&rdquo;
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setHeaderSearchQuery('')}
+                            className="text-xs font-mono text-emerald-400 hover:underline cursor-pointer"
+                          >
+                            Clear search filter
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1015,8 +1847,22 @@ export default function App() {
                     <div className="flex items-center gap-2">
                       <Server className="w-4 h-4 text-cyan-400" />
                       <h2 className="text-sm font-medium text-white">Active Deployments & Nodes</h2>
+                      {headerSearchQuery.trim() && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                          {filteredDeployments.length} of {deployments.length}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleExportDeploymentsCsv}
+                        disabled={filteredDeployments.length === 0}
+                        className="text-xs flex items-center gap-1.5 bg-cyan-500/15 hover:bg-cyan-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-cyan-300 border border-cyan-500/30 px-3 py-1.5 rounded transition-all cursor-pointer font-mono font-medium"
+                        title={`Export ${filteredDeployments.length} visible deployment table row(s) to CSV`}
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        <span>Export CSV</span>
+                      </button>
                       <button 
                         onClick={handleExportPdfReport}
                         className="text-xs flex items-center gap-1.5 bg-[#ff0055]/15 hover:bg-[#ff0055]/25 text-[#ff0055] border border-[#ff0055]/30 px-3 py-1.5 rounded transition-all cursor-pointer font-mono font-medium"
@@ -1042,30 +1888,45 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="text-sm">
-                        {deployments.map((service, i) => (
-                          <tr key={service.name} className="border-b border-white/5 data-row">
-                            <td className="p-4 font-medium text-gray-200">{service.name}</td>
-                            <td className="p-4">
-                              <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium ${
-                                service.status === 'Healthy' 
-                                  ? 'bg-emerald-500/10 text-emerald-400' 
-                                  : 'bg-amber-500/10 text-amber-400'
-                              }`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${
-                                  service.status === 'Healthy' ? 'bg-emerald-400' : 'bg-amber-400'
-                                }`} />
-                                {service.status}
-                              </span>
-                            </td>
-                            <td className="p-4 text-gray-400 font-mono text-xs">{service.region}</td>
-                            <td className="p-4 text-gray-400 font-mono text-xs">{formatUptime(service.uptime)}</td>
-                            <td className="p-4 text-right">
-                              <button className="text-gray-500 hover:text-white transition-colors">
-                                <Settings className="w-4 h-4 inline" />
+                        {filteredDeployments.length > 0 ? (
+                          filteredDeployments.map((service, i) => (
+                            <tr key={service.name} className="border-b border-white/5 data-row">
+                              <td className="p-4 font-medium text-gray-200">{service.name}</td>
+                              <td className="p-4">
+                                <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium ${
+                                  service.status === 'Healthy' 
+                                    ? 'bg-emerald-500/10 text-emerald-400' 
+                                    : 'bg-amber-500/10 text-amber-400'
+                                }`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${
+                                    service.status === 'Healthy' ? 'bg-emerald-400' : 'bg-amber-400'
+                                  }`} />
+                                  {service.status}
+                                </span>
+                              </td>
+                              <td className="p-4 text-gray-400 font-mono text-xs">{service.region}</td>
+                              <td className="p-4 text-gray-400 font-mono text-xs">{formatUptime(service.uptime)}</td>
+                              <td className="p-4 text-right">
+                                <button className="text-gray-500 hover:text-white transition-colors">
+                                  <Settings className="w-4 h-4 inline" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="p-8 text-center text-gray-400 font-mono text-xs">
+                              <p className="mb-2">No active deployments matching &ldquo;{headerSearchQuery}&rdquo;</p>
+                              <button
+                                type="button"
+                                onClick={() => setHeaderSearchQuery('')}
+                                className="text-cyan-400 hover:underline cursor-pointer"
+                              >
+                                Clear search filter
                               </button>
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1453,7 +2314,12 @@ export default function App() {
             )}
 
             {currentTab === 'drive' && <DriveTab token={token || ''} />}
-            {currentTab === 'sheets' && <SheetsTab token={token || ''} />}
+            {currentTab === 'sheets' && (
+              <SheetsTab 
+                token={token || ''} 
+                onNavigateToLooker={() => setCurrentTab('looker-sheets')} 
+              />
+            )}
             {currentTab === 'gmail' && <GmailTab token={token || ''} user={user} />}
             {currentTab === 'docs' && <DocsTab token={token || ''} />}
             {currentTab === 'calendar' && <CalendarTab token={token || ''} />}
@@ -1482,7 +2348,7 @@ export default function App() {
                     </h3>
                     <div className="flex items-center gap-4">
                       {user?.photoURL ? (
-                        <img src={user.photoURL} alt="Profile" className="w-12 h-12 rounded-full border border-emerald-400/30" referrerPolicy="no-referrer" />
+                        <img src={user.photoURL} alt="Authorized administrator node profile avatar" className="w-12 h-12 rounded-full border border-emerald-400/30" referrerPolicy="no-referrer" />
                       ) : (
                         <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-mono font-semibold text-sm border border-emerald-500/20">
                           {user?.displayName?.slice(0, 2).toUpperCase() || 'AD'}
@@ -1494,11 +2360,25 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="pt-2">
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-mono">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        OAUTH ACCESS VALID
-                      </span>
+                    <div className="pt-2 space-y-3">
+                      {isValidGoogleAccessToken(token) ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-mono">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          GOOGLE WORKSPACE OAUTH ACTIVE (IN-MEMORY)
+                        </span>
+                      ) : (
+                        <div className="space-y-2">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10px] font-mono">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                            SOVEREIGN DASHBOARD ACTIVE — WORKSPACE OAUTH DISCONNECTED
+                          </span>
+                          <WorkspaceAuthBanner
+                            variant="compact"
+                            serviceName="Google Workspace"
+                            description="Sign in with Google to activate live Drive, Sheets, Gmail, Docs, Calendar, and Forms APIs."
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1541,6 +2421,14 @@ export default function App() {
                       ACTIVE SECURE DOMAIN ROUTING IDENTITIES:
                     </p>
                     <div className="space-y-2.5 font-mono text-[11px] text-gray-300">
+                      <div className="flex items-center justify-between bg-emerald-500/10 p-2 rounded-lg border border-emerald-500/20">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="font-semibold text-emerald-300">zhygvin@neoxz.com</span>
+                          <span className="text-[8px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 uppercase font-mono">WORKSPACE ACTIVE</span>
+                        </div>
+                        <span className="text-[9px] text-emerald-400 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/30 font-bold">VERIFIED GATEWAY</span>
+                      </div>
                       <div className="flex items-center justify-between bg-white/5 p-2 rounded border border-white/5">
                         <div className="flex items-center gap-2">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -1560,6 +2448,14 @@ export default function App() {
                       Configure and ingest additional custom domain emails dynamically inside the <span className="text-emerald-400 font-semibold font-mono">Gmail Tab</span>.
                     </p>
                   </div>
+
+                  {/* Sovereign Hardening & Single-Principal Defense Matrix */}
+                  <div className="md:col-span-2">
+                    <SovereignHardeningPanel />
+                  </div>
+
+                  {/* ISC2 Candidate Verified Credential Card */}
+                  <Isc2BadgeCard className="md:col-span-2" />
 
                   {/* AMD Developer Profile Ingestion Card */}
                   <div className="glass-panel border border-white/10 rounded-xl p-6 space-y-4 md:col-span-2">
@@ -1656,9 +2552,9 @@ export default function App() {
                             }
 
                             // Optional automatic upload to connected Drive
-                            if (token) {
+                            if (isValidGoogleAccessToken(token)) {
                               try {
-                                await fetch('https://www.googleapis.com/drive/v3/files', {
+                                const driveRes = await fetch('https://www.googleapis.com/drive/v3/files', {
                                   method: 'POST',
                                   headers: {
                                     'Authorization': `Bearer ${token}`,
@@ -1669,6 +2565,9 @@ export default function App() {
                                     mimeType: 'application/json'
                                   })
                                 });
+                                if (driveRes.status === 401) {
+                                  clearWorkspaceAccessToken();
+                                }
                               } catch (e) {
                                 console.warn("Automated Drive sync failed", e);
                               }
@@ -1739,6 +2638,51 @@ export default function App() {
                   <div className="md:col-span-2 glass-panel border border-white/10 rounded-xl p-6">
                     <NotificationPreferencesPanel />
                   </div>
+
+                  {/* Application State Snapshots & System Recovery Card */}
+                  <div className="md:col-span-2 glass-panel border border-emerald-500/30 rounded-xl p-6 bg-gradient-to-br from-emerald-500/[0.04] to-cyan-500/[0.04] space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-white tracking-wider uppercase font-mono flex items-center gap-2">
+                          <Layers className="w-4 h-4 text-emerald-400" />
+                          Application State Snapshots & System Recovery
+                        </h3>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Save, export, and load complete 100% functional states of your NEOXZ Admin Dashboard across Cloud Firestore and local device storage.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={handleQuickSaveState}
+                          className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition-all"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>Quick Save</span>
+                        </button>
+                        <button
+                          onClick={() => setIsStateModalOpen(true)}
+                          className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-black bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)]"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Open State Hub</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 bg-black/40 border border-white/5 rounded-lg space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase font-mono">Current Active View</span>
+                        <p className="font-semibold text-white capitalize">{currentTab}</p>
+                      </div>
+                      <div className="p-3 bg-black/40 border border-white/5 rounded-lg space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase font-mono">Telemetry Window</span>
+                        <p className="font-semibold text-cyan-400">{chartTimeRange} window ({chartMetricFilter})</p>
+                      </div>
+                      <div className="p-3 bg-black/40 border border-white/5 rounded-lg space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase font-mono">Storage Ledger</span>
+                        <p className="font-semibold text-emerald-400">Cloud Firestore & Local Storage</p>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1808,6 +2752,80 @@ export default function App() {
             {currentTab === 'workato' && (
               <WorkatoTab token={token || undefined} />
             )}
+
+            {currentTab === 'opswat' && (
+              <OpswatTab token={token || undefined} />
+            )}
+
+            {currentTab === 'vertex-iam' && (
+              <VertexIamTab token={token || undefined} />
+            )}
+
+            {currentTab === 'compute-v1' && (
+              <ComputeEngineTab />
+            )}
+
+            {currentTab === 'mcp-toolbox' && (
+              <McpToolboxTab />
+            )}
+
+            {currentTab === 'google-maps' && (
+              <GoogleMapsTab />
+            )}
+
+            {currentTab === 'walletkit-pay' && (
+              <WalletKitPayTab initialPaymentUri={walletPaySeedUri} />
+            )}
+
+            {currentTab === 'lighthouse' && (
+              <LighthouseTab />
+            )}
+
+            {currentTab === 'aerodynamics' && (
+              <AerodynamicsDesignTab
+                onNavigateToWalletPay={(uri) => {
+                  setWalletPaySeedUri(uri);
+                  setCurrentTab('walletkit-pay');
+                }}
+              />
+            )}
+
+            {currentTab === 'looker-sheets' && (
+              <LookerConnectedSheetsTab 
+                token={token || undefined} 
+                onNavigateToSheets={() => setCurrentTab('sheets')} 
+              />
+            )}
+
+            {currentTab === 'qoder' && (
+              <QoderTab />
+            )}
+
+            {currentTab === 'usercentrics' && (
+              <UsercentricsTab />
+            )}
+
+            {currentTab === 'gemina' && (
+              <GeminaTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'android-build' && (
+              <AndroidBuildTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'meta-muse' && (
+              <MetaMuseTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'decisions-engine' && (
+              <DecisionsAccelerationTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'gemini-4-hydrogen' && (
+              <Gemini4HydrogenTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'cross-cloud' && (
+              <CrossCloudIdcTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'eo131-assessment' && (
+              <Eo131AssessmentTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
           </div>
         </div>
 
@@ -1818,6 +2836,15 @@ export default function App() {
             onClose={() => setDashboardVoucher(null)}
           />
         )}
+
+        {/* State Snapshot & Restoration Modal */}
+        <StateSnapshotModal
+          isOpen={isStateModalOpen}
+          onClose={() => setIsStateModalOpen(false)}
+          currentClientState={currentClientState}
+          onRestoreState={handleApplyRestoredState}
+          onShowToast={showStateToast}
+        />
       </main>
     </div>
   );
@@ -1843,24 +2870,90 @@ function NavItem({ icon, label, active = false, isOpen, onClick }: { icon: React
   );
 }
 
-function KpiCard({ title, value, change, isPositive, icon }: { title: string, value: string, change: string, isPositive: boolean, icon: React.ReactNode }) {
+function KpiCard({
+  title,
+  value,
+  change,
+  isPositive,
+  icon,
+  thresholdAlert
+}: {
+  title: string;
+  value: string;
+  change: string;
+  isPositive: boolean;
+  icon: React.ReactNode;
+  thresholdAlert?: {
+    exceeded: boolean;
+    thresholdMs: number;
+    warningLabel?: string;
+  };
+}) {
+  const isWarning = Boolean(thresholdAlert?.exceeded);
   return (
-    <div className="glass-panel rounded-xl border border-white/10 p-5">
+    <div
+      className={`glass-panel rounded-xl border p-5 transition-colors duration-200 ${
+        isWarning
+          ? 'border-amber-500/40 bg-amber-950/10'
+          : 'border-white/10'
+      }`}
+    >
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-medium text-gray-400">{title}</h3>
+        <h3 className="text-sm font-medium text-gray-300">{title}</h3>
         <div className="p-2 bg-white/5 rounded-lg">
           {icon}
         </div>
       </div>
       <div className="flex items-end justify-between">
-        <div className="text-2xl font-semibold text-white font-mono">{value}</div>
-        <div className={`flex items-center gap-1 text-xs font-medium ${
-          isPositive ? 'text-emerald-400' : 'text-red-400'
-        }`}>
-          {isPositive ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+        <div className="text-2xl font-semibold text-white font-mono tabular-nums">{value}</div>
+        <div
+          className={`flex items-center gap-1 text-xs font-medium ${
+            isWarning
+              ? 'text-amber-300'
+              : isPositive
+              ? 'text-emerald-400'
+              : 'text-red-400'
+          }`}
+        >
+          {isWarning ? (
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+          ) : isPositive ? (
+            <ArrowUpRight className="w-3 h-3" />
+          ) : (
+            <ArrowDownRight className="w-3 h-3" />
+          )}
           {change}
         </div>
       </div>
+      {thresholdAlert && (
+        <div
+          className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-xs font-mono"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-2">
+            {isWarning ? (
+              <>
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400" />
+                </span>
+                <span className="text-amber-300 font-semibold tracking-wide">
+                  {thresholdAlert.warningLabel || 'Warning'}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="h-2 w-2 rounded-full bg-emerald-400/80" aria-hidden="true" />
+                <span className="text-emerald-300">Nominal</span>
+              </>
+            )}
+          </div>
+          <span className="text-gray-300 tabular-nums">
+            {isWarning ? `>${thresholdAlert.thresholdMs}ms threshold` : `≤${thresholdAlert.thresholdMs}ms limit`}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

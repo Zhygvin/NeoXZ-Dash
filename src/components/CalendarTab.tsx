@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { 
   Calendar as CalendarIcon, Plus, RefreshCw, Clock, MapPin, AlignLeft, CheckCircle 
 } from 'lucide-react';
-import { listCalendarEvents, createCalendarEvent, CalendarEvent } from '../lib/workspace';
+import { listCalendarEvents, createCalendarEvent, isWorkspaceAuthError, CalendarEvent } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface CalendarTabProps {
   token: string;
@@ -24,15 +26,29 @@ export default function CalendarTab({ token }: CalendarTabProps) {
   const [endTime, setEndTime] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
+  const hasGoogleAuth = isValidGoogleAccessToken(token);
+
   const loadEvents = async () => {
+    if (!isValidGoogleAccessToken(token)) {
+      setEvents([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const data = await listCalendarEvents(token);
       setEvents(data);
     } catch (err: any) {
-      console.error(err);
-      setError('Failed to fetch calendar schedules. Please confirm Calendar scope permissions.');
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Calendar authorization required:', err.message);
+        setEvents([]);
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Failed to fetch calendar schedules. Please confirm Calendar scope permissions.');
+      }
     } finally {
       setLoading(false);
     }
@@ -99,6 +115,13 @@ export default function CalendarTab({ token }: CalendarTabProps) {
           Sync Schedules
         </button>
       </div>
+
+      {!hasGoogleAuth && (
+        <WorkspaceAuthBanner
+          serviceName="Google Calendar"
+          description="Sign in with Google to view upcoming events and schedule milestones on your primary calendar."
+        />
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400">

@@ -252,6 +252,71 @@ export const INITIAL_ADK_TOOLS: AdkTool[] = [
     sampleOutput: { status: 'SUCCESS', authorized_identity: 'neilbalog07@gmail.com', iam_role: 'roles/resourcemanager.projectIamAdmin' }
   },
   {
+    id: 'adk-looker-connected-sheets',
+    name: 'Looker Connected Sheets BI Engine & Semantic Automation',
+    category: 'Google',
+    provider: 'Google Cloud Platform & Looker Core',
+    version: 'v2.4.0',
+    description: 'Autonomous BI semantic connector linking LookML models to Google Sheets via DataSourceSpec looker parameters with sub-50ms BigQuery BI Engine acceleration and scheduled automated refreshes.',
+    functionName: 'looker_connected_sheets_query',
+    status: 'CONNECTED',
+    latencyMs: 34,
+    tags: ['Looker', 'ConnectedSheets', 'LookML', 'BI-Engine', 'BigQuery', 'Automation'],
+    docUrl: 'https://docs.cloud.google.com/looker/docs/connected-sheets#enabling-connected-sheets',
+    parameters: [
+      { name: 'instance_uri', type: 'string', description: 'Looker Core or Hosted URI', required: true, default: 'https://neoxz.cloud.looker.com' },
+      { name: 'model', type: 'string', description: 'LookML model name', required: true, default: 'neoxz_sovereign_operations' },
+      { name: 'explore', type: 'string', description: 'LookML explore name', required: true, default: 'settlement_ledger' },
+      { name: 'refresh_schedule', type: 'string', description: 'Automation schedule (HOURLY, DAILY, MANUAL)', required: false, default: 'HOURLY' },
+      { name: 'user_email', type: 'string', description: 'Matching Google Workspace Account', required: true, default: 'neilbalog07@gmail.com' }
+    ],
+    sampleInput: { instance_uri: 'https://neoxz.cloud.looker.com', model: 'neoxz_sovereign_operations', explore: 'settlement_ledger', user_email: 'neilbalog07@gmail.com' },
+    sampleOutput: { status: 'CONNECTED_SYNCED', rowsLoaded: 48520, latencyMs: 34, biEngineAccelerated: true, dssBond: '0x81663091965.verified' }
+  },
+  {
+    id: 'adk-qoder-cloud-agents',
+    name: 'Qoder Cloud Agents — Global & IntegrateAsync',
+    category: 'Connectors',
+    provider: 'Qoder Platform & Cloud Agents Global',
+    version: 'v1.4.0',
+    description: 'Autonomous agentic cloud orchestration engine executing asynchronous multi-turn tasks, sessions, and IntegrateAsync workflows under neilbalog07@gmail.com with QCA MCP and regional HTTP transports.',
+    functionName: 'qoder_cloud_agents_orchestrate',
+    status: 'CONNECTED',
+    latencyMs: 28,
+    tags: ['Qoder', 'IntegrateAsync', 'CloudAgents', 'MCP', 'Global', 'Orchestration'],
+    docUrl: 'https://docs.qoder.com',
+    parameters: [
+      { name: 'task_name', type: 'string', description: 'Name of the cloud agent task', required: true, default: 'Autonomous Sovereign Mesh Deployment' },
+      { name: 'workflow', type: 'string', description: 'Workflow layer (IntegrateAsync, Managed, Forward)', required: false, default: 'IntegrateAsync' },
+      { name: 'model', type: 'string', description: 'Model to invoke (claude-3-5-sonnet-20241022, gemini-4-hydrogen)', required: false, default: 'claude-3-5-sonnet-20241022' },
+      { name: 'identity_email', type: 'string', description: 'Authorized identity', required: true, default: 'neilbalog07@gmail.com' },
+      { name: 'prompt', type: 'string', description: 'Task instructions and tool goals', required: true, default: 'Harmonize DSS background handshake and SynthID provenance ledger.' }
+    ],
+    sampleInput: { task_name: 'Sovereign Integration Check', workflow: 'IntegrateAsync', identity_email: 'neilbalog07@gmail.com', prompt: 'Validate global node settlement.' },
+    sampleOutput: { status: 'COMPLETED', stop_reason: 'end_turn', events_count: 16, dssHandshakeNode: 'DSS-NODE-0x81663091965.asia-southeast1' }
+  },
+  {
+    id: 'adk-usercentrics-in-app-sdk',
+    name: 'Usercentrics In-App SDK & Google Consent Mode v2',
+    category: 'Connectors',
+    provider: 'Usercentrics GmbH & Google Consent Mode',
+    version: 'v2.14.0',
+    description: 'Consent Management Platform (CMP) orchestrator for mobile and web apps synchronizing user consent choices with Google Consent Mode v2 via Consent Mediation for company BKb-iFKs0aCStQ (neilbalog07@gmail.com).',
+    functionName: 'usercentrics_consent_mediation_sync',
+    status: 'CONNECTED',
+    latencyMs: 18,
+    tags: ['Usercentrics', 'ConsentModeV2', 'CMP', 'GDPR', 'InAppSDK', 'Google'],
+    docUrl: 'https://usercentrics.com/in-app-sdk/',
+    parameters: [
+      { name: 'settings_id', type: 'string', description: 'Usercentrics Settings ID', required: true, default: 'BKb-iFKs0aCStQ' },
+      { name: 'company_id', type: 'string', description: 'Company ID on account.usercentrics.eu', required: true, default: 'BKb-iFKs0aCStQ' },
+      { name: 'consent_mediation', type: 'boolean', description: 'Enable auto-propagation to Google Consent Mode v2', required: false, default: 'true' },
+      { name: 'user_email', type: 'string', description: 'Controller identity', required: true, default: 'neilbalog07@gmail.com' }
+    ],
+    sampleInput: { settings_id: 'BKb-iFKs0aCStQ', company_id: 'BKb-iFKs0aCStQ', consent_mediation: true, user_email: 'neilbalog07@gmail.com' },
+    sampleOutput: { status: 'CONSENT_GIVEN', consent_mode_v2: { analytics_storage: 'granted', ad_storage: 'granted' }, dssHash: '0x81663091965.bonded' }
+  },
+  {
     id: 'adk-google-maps-search-grounding',
     name: 'Google Maps & Search Grounding Tool',
     category: 'Google',

@@ -6,5 +6,7 @@
   "firestoreDatabaseId": "ai-studio-remixneoxzadmind-6b23a1b1-2c34-4d9c-87e3-4d0de311039e",
   "storageBucket": "neoxz-core-alpha-v16-pro.firebasestorage.app",
   "messagingSenderId": "639186013113",
-  "measurementId": ""
+  "measurementId": "",
+  "oAuthClientId": "639186013113-4km6skkf7o4k4on77pr833oj72crde1b.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }

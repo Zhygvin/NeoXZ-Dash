@@ -251,6 +251,259 @@
         "status": { "type": "string" }
       },
       "required": ["slug", "title", "group", "contentMdx", "lastUpdated", "author", "status"]
+    },
+    "vertexIamRole": {
+      "title": "VertexIamRole",
+      "description": "Ingested Google Cloud IAM role specification and sovereign policy bindings for Vertex AI User (roles/aiplatform.user)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "roleId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "status": { "type": "string" },
+        "ingestedAt": { "type": "string", "format": "date-time" },
+        "enforcedBy": { "type": "string" },
+        "sovereignHash": { "type": "string" },
+        "totalPermissions": { "type": "integer" }
+      },
+      "required": ["id", "roleId", "title", "sourceUrl", "status", "ingestedAt", "enforcedBy", "sovereignHash"]
+    },
+    "appSnapshot": {
+      "title": "AppSnapshot",
+      "description": "Full application state snapshot record including UI view, telemetry settings, user preferences, and server registries",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" },
+        "version": { "type": "string" },
+        "activeTab": { "type": "string" },
+        "dssIntegrityHash": { "type": "string" },
+        "statePayload": { "type": "object" },
+        "source": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "createdAt", "createdBy", "version"]
+    },
+    "geminaDocument": {
+      "title": "GeminaDocument",
+      "description": "Intelligent document arrangement record managed via console.gemina.co under neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileSize": { "type": "string" },
+        "fileType": { "type": "string" },
+        "folderId": { "type": "string" },
+        "folderName": { "type": "string" },
+        "status": { "type": "string" },
+        "confidenceScore": { "type": "number" },
+        "arrangementReason": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "ownerEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastArrangedAt": { "type": "string", "format": "date-time" },
+        "dssHash": { "type": "string" },
+        "synthidWatermarked": { "type": "boolean" },
+        "sourceUrl": { "type": "string" },
+        "previewUrl": { "type": "string" }
+      },
+      "required": ["id", "name", "fileName", "folderId", "folderName", "status", "ownerEmail"]
+    },
+    "geminaFolder": {
+      "title": "GeminaFolder",
+      "description": "Taxonomy folder category for autonomous document arrangement",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "description": { "type": "string" },
+        "color": { "type": "string" },
+        "iconName": { "type": "string" },
+        "documentCount": { "type": "integer" },
+        "totalSize": { "type": "string" }
+      },
+      "required": ["id", "name", "path"]
+    },
+    "computeDiscoverySnapshot": {
+      "title": "ComputeDiscoverySnapshot",
+      "description": "Ingested Google Compute Engine v1 REST Discovery specification metadata bonded to the sovereign ledger",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "apiId": { "type": "string" },
+        "revision": { "type": "string" },
+        "discoveryRestUrl": { "type": "string" },
+        "baseUrl": { "type": "string" },
+        "totalResources": { "type": "integer" },
+        "totalMethods": { "type": "integer" },
+        "totalSchemas": { "type": "integer" },
+        "sourceMode": { "type": "string" },
+        "ingestedAt": { "type": "string", "format": "date-time" },
+        "enforcedBy": { "type": "string" },
+        "sovereignHash": { "type": "string" }
+      },
+      "required": ["id", "apiId", "revision", "discoveryRestUrl", "baseUrl", "totalResources", "totalMethods", "totalSchemas", "sourceMode", "ingestedAt", "enforcedBy", "sovereignHash"]
+    },
+    "mcpToolboxConfig": {
+      "title": "McpToolboxConfig",
+      "description": "Ingested googleapis/genai-toolbox (mcp-toolbox) MCP server configuration, tools.yaml specification, and sovereign sync record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "canonicalRepo": { "type": "string" },
+        "version": { "type": "string" },
+        "sourcesCount": { "type": "integer" },
+        "toolsCount": { "type": "integer" },
+        "toolsYaml": { "type": "string" },
+        "sovereignHash": { "type": "string" },
+        "enforcedBy": { "type": "string" },
+        "syncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "canonicalRepo", "version", "sourcesCount", "toolsCount", "toolsYaml", "sovereignHash", "enforcedBy", "syncedAt"]
+    },
+    "geoWaypoint": {
+      "title": "GeoWaypoint",
+      "description": "Sovereign Google Maps Platform operational waypoint anchored to a verified Place ID and synced under single-principal governance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 160 },
+        "placeId": { "type": "string", "maxLength": 256 },
+        "formattedAddress": { "type": "string", "maxLength": 512 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "category": { "type": "string", "enum": ["operations", "datacenter", "waypoint", "hq"] },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "label", "placeId", "formattedAddress", "lat", "lng", "category", "enforcedBy", "createdAt", "updatedAt"]
+    },
+    "walletPayTransaction": {
+      "title": "WalletPayTransaction",
+      "description": "Reown WalletKit.Pay settlement record synchronized under Sovereign Single-Principal governance",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "optionId": { "type": "string", "maxLength": 128 },
+        "paymentLink": { "type": "string", "maxLength": 1024 },
+        "merchantName": { "type": "string", "maxLength": 256 },
+        "account": { "type": "string", "maxLength": 160 },
+        "chainId": { "type": "string", "maxLength": 64 },
+        "amountFormatted": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["REQUIRES_ACTION", "PROCESSING", "SUCCEEDED", "FAILED", "EXPIRED"] },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "confirmedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["paymentId", "optionId", "paymentLink", "merchantName", "account", "chainId", "amountFormatted", "status", "txHash", "sovereignChecksum", "enforcedBy", "confirmedAt"]
+    },
+    "lighthouseAudit": {
+      "title": "LighthouseAudit",
+      "description": "Immutable Google Lighthouse Chrome Extension (blipmdconlkpinefehnmjammfjpmpbjk) web quality audit snapshot",
+      "type": "object",
+      "properties": {
+        "auditId": { "type": "string", "maxLength": 128 },
+        "targetUrl": { "type": "string", "maxLength": 1024 },
+        "strategy": { "type": "string", "enum": ["desktop", "mobile"] },
+        "extensionId": { "type": "string", "maxLength": 64 },
+        "overallScore": { "type": "integer" },
+        "performanceScore": { "type": "integer" },
+        "accessibilityScore": { "type": "integer" },
+        "bestPracticesScore": { "type": "integer" },
+        "seoScore": { "type": "integer" },
+        "statusCode": { "type": "integer" },
+        "ttfbMs": { "type": "integer" },
+        "payloadBytes": { "type": "integer" },
+        "psiStatus": { "type": "string", "enum": ["live_psi", "http_dom_engine"] },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "auditedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["auditId", "targetUrl", "strategy", "extensionId", "overallScore", "performanceScore", "accessibilityScore", "bestPracticesScore", "seoScore", "statusCode", "ttfbMs", "payloadBytes", "psiStatus", "sovereignChecksum", "enforcedBy", "auditedAt"]
+    },
+    "founderFundAllocation": {
+      "title": "FounderFundAllocation",
+      "description": "Immutable NEOXZ and Founder Funds co-allocation settlement record executed via Reown WalletKit.Pay",
+      "type": "object",
+      "properties": {
+        "allocId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "vaultId": { "type": "string", "enum": ["neoxz-corp-treasury", "founder-reserve-nebru", "neoxz-founder-coalloc", "neoxz-rnd-compute"] },
+        "vaultLabel": { "type": "string", "maxLength": 160 },
+        "paymentLink": { "type": "string", "maxLength": 1024 },
+        "merchantName": { "type": "string", "maxLength": 256 },
+        "chainId": { "type": "string", "maxLength": 64 },
+        "totalUsdc": { "type": "number" },
+        "neoxzShareUsdc": { "type": "number" },
+        "founderShareUsdc": { "type": "number" },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "settledAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["allocId", "paymentId", "vaultId", "vaultLabel", "paymentLink", "merchantName", "chainId", "totalUsdc", "neoxzShareUsdc", "founderShareUsdc", "txHash", "sovereignChecksum", "enforcedBy", "settledAt"]
+    },
+    "tokenizedFundAsset": {
+      "title": "TokenizedFundAsset",
+      "description": "Tokenized NEOXZ Corporate and Founder Reserve ERC-20 / CAIP-19 settlement asset ingested into the WalletConnect platform",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string", "maxLength": 128 },
+        "symbol": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 160 },
+        "sourceVaultId": { "type": "string", "enum": ["neoxz-corp-treasury", "founder-reserve-nebru", "neoxz-founder-coalloc", "neoxz-rnd-compute"] },
+        "sourceVaultLabel": { "type": "string", "maxLength": 160 },
+        "standard": { "type": "string", "maxLength": 64 },
+        "chainId": { "type": "string", "maxLength": 64 },
+        "chainName": { "type": "string", "maxLength": 64 },
+        "contractAddress": { "type": "string", "maxLength": 128 },
+        "caip19AssetId": { "type": "string", "maxLength": 192 },
+        "decimals": { "type": "integer" },
+        "mintedSupplyTokens": { "type": "number" },
+        "ingestedWalletConnectBalance": { "type": "number" },
+        "walletConnectProjectId": { "type": "string", "maxLength": 128 },
+        "neoxzBackingPct": { "type": "integer" },
+        "founderBackingPct": { "type": "integer" },
+        "status": { "type": "string", "enum": ["INGESTED_WALLETCONNECT", "MINTED_PENDING_INGEST"] },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "mintedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "ingestedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["tokenId", "symbol", "name", "sourceVaultId", "sourceVaultLabel", "standard", "chainId", "chainName", "contractAddress", "caip19AssetId", "decimals", "mintedSupplyTokens", "ingestedWalletConnectBalance", "walletConnectProjectId", "neoxzBackingPct", "founderBackingPct", "status", "txHash", "sovereignChecksum", "enforcedBy", "mintedAt", "ingestedAt"]
+    },
+    "aerodynamicsDesign": {
+      "title": "AerodynamicsDesign",
+      "description": "Immutable NEOXZ AERODYNAMICS DESIGN (Meta AI Internal Flow Lifting) CFD simulation & commercialization snapshot anchored to Sovereign Principal neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "designId": { "type": "string", "maxLength": 128 },
+        "artifactUuid": { "type": "string", "maxLength": 64 },
+        "displayTitle": { "type": "string", "maxLength": 160 },
+        "ductVelocityMs": { "type": "number" },
+        "plenumPressureKpa": { "type": "number" },
+        "statorPitchDeg": { "type": "number" },
+        "diffuserExpansionRatio": { "type": "number" },
+        "netLiftForceN": { "type": "number" },
+        "liftToDragRatio": { "type": "number" },
+        "activeTierId": { "type": "string", "maxLength": 64 },
+        "projectedArrUsd": { "type": "number" },
+        "walletPayLink": { "type": "string", "maxLength": 1024 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["designId", "artifactUuid", "displayTitle", "ductVelocityMs", "plenumPressureKpa", "statorPitchDeg", "diffuserExpansionRatio", "netLiftForceN", "liftToDragRatio", "activeTierId", "projectedArrUsd", "walletPayLink", "sovereignChecksum", "enforcedBy", "capturedAt"]
     }
   },
   "firestore": {
@@ -313,6 +566,54 @@
     "mintlifyPages/{pageId}": {
       "schema": "mintlifyPage",
       "description": "Collection of authored Mintlify MDX documentation pages"
+    },
+    "vertexIamRoles/{roleId}": {
+      "schema": "vertexIamRole",
+      "description": "Collection of ingested Google Cloud IAM roles including roles/aiplatform.user"
+    },
+    "appSnapshots/{snapshotId}": {
+      "schema": "appSnapshot",
+      "description": "Collection of saved application state snapshots and system restore points"
+    },
+    "geminaDocuments/{docId}": {
+      "schema": "geminaDocument",
+      "description": "Collection of organized documents synchronized with Gemina console (console.gemina.co)"
+    },
+    "geminaFolders/{folderId}": {
+      "schema": "geminaFolder",
+      "description": "Collection of arrangement folders and taxonomy categories in Gemina"
+    },
+    "computeDiscoverySnapshots/{snapshotId}": {
+      "schema": "computeDiscoverySnapshot",
+      "description": "Collection of ingested Google Compute Engine v1 REST discovery specification snapshots"
+    },
+    "mcpToolboxConfigs/{configId}": {
+      "schema": "mcpToolboxConfig",
+      "description": "Collection of ingested googleapis/genai-toolbox (mcp-toolbox) MCP database server configs and tools.yaml snapshots"
+    },
+    "geoWaypoints/{waypointId}": {
+      "schema": "geoWaypoint",
+      "description": "Collection of Sovereign geospatial waypoints integrated with Google Maps Platform Places API (New)"
+    },
+    "walletPayTransactions/{payId}": {
+      "schema": "walletPayTransaction",
+      "description": "Immutable settlement ledger for Reown WalletKit.Pay transactions confirmed by the Sovereign Principal"
+    },
+    "lighthouseAudits/{auditId}": {
+      "schema": "lighthouseAudit",
+      "description": "Point-in-time Google Lighthouse audit snapshots anchored to Sovereign Principal neilbalog07@gmail.com"
+    },
+    "founderFundAllocations/{allocId}": {
+      "schema": "founderFundAllocation",
+      "description": "Immutable NEOXZ and Founder Funds co-allocated crypto settlement records via WalletKit.Pay"
+    },
+    "tokenizedFundAssets/{tokenId}": {
+      "schema": "tokenizedFundAsset",
+      "description": "Tokenized NEOXZ and Founder Reserve assets registered and ingested into WalletConnect"
+    },
+    "aerodynamicsDesigns/{designId}": {
+      "schema": "aerodynamicsDesign",
+      "description": "Point-in-time NEOXZ AERODYNAMICS DESIGN Internal Flow Lifting simulation and commercialization snapshots"
     }
   }
 }

@@ -612,6 +612,7 @@ export default function QuantumTab({ token }: QuantumTabProps) {
                 </label>
                 <input 
                   type="password" 
+                  autoComplete="off"
                   value={apiToken}
                   onChange={(e) => setApiToken(e.target.value)}
                   placeholder="Enter IBM Qiskit API Key..."

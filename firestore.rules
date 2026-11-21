@@ -2,18 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global default-deny safety net
+    // Global default-deny safety net (Zero-Trust Fortress Boundary)
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Helper functions
-    function isSignedIn() {
-      return request.auth != null;
+    // Strict Single-Principal Sovereign Access Control
+    // ONLY verified neilbalog07@gmail.com (Neil Rubio Balog aka NE.B.RU. of the Philippines) is authorized.
+    function isSovereignPrincipal() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'neilbalog07@gmail.com';
     }
 
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return isSovereignPrincipal() && request.auth.uid == userId;
     }
 
     function incoming() {
@@ -25,66 +28,72 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-.]+$');
     }
 
-    // AMD Profile validation
+    function isStringBoundedList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    // AMD Profile validation (strict key allowlist + size bounds)
     function isValidAmdProfile(data) {
       return data.keys().hasAll(['username', 'developerId', 'level', 'reputation', 'primaryGpu', 'ingestedAt'])
-        && data.keys().size() == 6
+        && data.keys().hasOnly(['username', 'developerId', 'level', 'reputation', 'primaryGpu', 'ingestedAt'])
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
         && data.developerId is string && data.developerId.size() >= 2 && data.developerId.size() <= 64
-        && data.level is string && data.level.size() <= 64
-        && data.reputation is string && data.reputation.size() <= 10
-        && data.primaryGpu is string && data.primaryGpu.size() <= 128
-        && data.ingestedAt is string;
+        && data.level is string && data.level.size() >= 1 && data.level.size() <= 64
+        && data.reputation is string && data.reputation.size() >= 1 && data.reputation.size() <= 16
+        && data.primaryGpu is string && data.primaryGpu.size() >= 1 && data.primaryGpu.size() <= 128
+        && data.ingestedAt is string && data.ingestedAt.size() >= 1 && data.ingestedAt.size() <= 64;
     }
 
-    // Business Email validation
+    // Business Email validation (strict key allowlist + sovereign ownership)
     function isValidBusinessEmail(data) {
       return data.keys().hasAll(['email', 'domain', 'status', 'ingestedAt', 'owner'])
-        && data.keys().size() == 5
+        && data.keys().hasOnly(['email', 'domain', 'status', 'ingestedAt', 'owner'])
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 128
         && data.domain is string && data.domain.size() >= 3 && data.domain.size() <= 128
-        && data.status is string && data.status.size() <= 64
-        && data.ingestedAt is string
-        && data.owner is string && data.owner.size() <= 128;
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.ingestedAt is string && data.ingestedAt.size() >= 1 && data.ingestedAt.size() <= 64
+        && data.owner is string && data.owner == request.auth.uid && data.owner.size() <= 128;
     }
 
-    // System event validation
+    // System event validation (append-only audit trail)
     function isValidEvent(data) {
       return data.keys().hasAll(['id', 'type', 'status', 'time', 'user'])
-        && data.keys().size() == 5
-        && data.id is string && data.id.size() <= 64
-        && data.type is string && data.type.size() <= 128
-        && data.status is string && data.status.size() <= 64
-        && data.time is string
-        && data.user is string && data.user.size() <= 64;
+        && data.keys().hasOnly(['id', 'type', 'status', 'time', 'user'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 256
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.time is string && data.time.size() >= 1 && data.time.size() <= 64
+        && data.user is string && data.user.size() >= 1 && data.user.size() <= 128;
     }
 
     // Maya Transaction validation
     function isValidMayaTransaction(data) {
       return data.keys().hasAll(['id', 'amount', 'currency', 'status', 'ref', 'time'])
-        && data.keys().size() == 6
-        && data.id is string && data.id.size() <= 128
-        && data.amount is number && data.amount > 0
+        && data.keys().hasOnly(['id', 'amount', 'currency', 'status', 'ref', 'time'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
         && data.currency is string && data.currency.size() == 3
-        && data.status is string && data.status.size() <= 32
-        && data.ref is string && data.ref.size() <= 128
-        && data.time is string;
+        && data.status is string && (data.status == 'PENDING' || data.status == 'COMPLETED' || data.status == 'FAILED' || data.status == 'VERIFIED')
+        && data.ref is string && data.ref.size() >= 1 && data.ref.size() <= 128
+        && data.time is string && data.time.size() >= 1 && data.time.size() <= 64;
     }
 
     // IBM Quantum Config validation
     function isValidQuantumConfig(data) {
       return data.keys().hasAll(['id', 'name', 'quantumUrl', 'apiToken', 'hubGroupProject', 'createdAt', 'status', 'description', 'selectedBackend'])
-        && data.keys().size() == 9
-        && data.id is string && data.id.size() <= 128
-        && data.name is string && data.name.size() <= 128
+        && data.keys().hasOnly(['id', 'name', 'quantumUrl', 'apiToken', 'hubGroupProject', 'createdAt', 'status', 'description', 'selectedBackend'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 128
         && data.quantumUrl is string && data.quantumUrl.size() <= 2048
         && data.apiToken is string && data.apiToken.size() <= 512
         && data.hubGroupProject is string && data.hubGroupProject.size() <= 128
-        && data.createdAt is string
-        && data.status is string && data.status.size() <= 32
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 32
         && data.description is string && data.description.size() <= 2048
         && data.selectedBackend is string && data.selectedBackend.size() <= 64;
     }
@@ -92,232 +101,769 @@ service cloud.firestore {
     // Bindplane Config validation
     function isValidBindplaneConfig(data) {
       return data.keys().hasAll(['id', 'name', 'ingestUrl', 'createdAt', 'status', 'description', 'revision'])
-        && data.keys().size() == 7
-        && data.id is string && data.id.size() <= 128
-        && data.name is string && data.name.size() <= 128
+        && data.keys().hasOnly(['id', 'name', 'ingestUrl', 'createdAt', 'status', 'description', 'revision'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 128
         && data.ingestUrl is string && data.ingestUrl.size() <= 2048
-        && data.createdAt is string
-        && data.status is string && data.status.size() <= 32
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 32
         && data.description is string && data.description.size() <= 2048
-        && data.revision is number;
+        && data.revision is number && data.revision >= 0 && data.revision <= 1000000;
     }
 
     // Notification Preferences validation
     function isValidNotificationPreference(data) {
       return data.keys().hasAll(['userId', 'pushEnabled', 'soundEnabled', 'toastsEnabled', 'importantEvents', 'newFeatures', 'recommendations', 'updatedAt'])
-        && data.userId is string && data.userId.size() <= 128
+        && data.keys().hasOnly(['userId', 'pushEnabled', 'soundEnabled', 'toastsEnabled', 'importantEvents', 'newFeatures', 'recommendations', 'updatedAt'])
+        && data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128
         && data.pushEnabled is bool
         && data.soundEnabled is bool
         && data.toastsEnabled is bool
         && data.importantEvents is bool
         && data.newFeatures is bool
         && data.recommendations is bool
-        && data.updatedAt is string;
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
     }
 
     // App Notification validation
     function isValidAppNotification(data) {
       return data.keys().hasAll(['id', 'userId', 'title', 'message', 'category', 'read', 'timestamp'])
-        && data.id is string && data.id.size() <= 128
-        && data.userId is string && data.userId.size() <= 128
-        && data.title is string && data.title.size() <= 256
-        && data.message is string && data.message.size() <= 1024
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'category', 'read', 'timestamp', 'linkTab', 'actionLabel'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1024
         && data.category is string && (data.category == 'important_event' || data.category == 'new_feature' || data.category == 'recommendation')
         && data.read is bool
-        && data.timestamp is string;
+        && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64
+        && (!('linkTab' in data) || (data.linkTab is string && data.linkTab.size() <= 64))
+        && (!('actionLabel' in data) || (data.actionLabel is string && data.actionLabel.size() <= 128));
     }
 
     // Billing Receipt validation
     function isValidBillingReceipt(data) {
       return data.keys().hasAll(['id', 'fileName', 'invoiceNumber', 'amount', 'currency', 'paidAt', 'ingestedAt', 'status', 'payer', 'payerEmail', 'merchant', 'gateway', 'complianceStatus'])
-        && data.id is string && data.id.size() <= 128
-        && data.fileName is string && data.fileName.size() <= 256
-        && data.invoiceNumber is string && data.invoiceNumber.size() <= 128
-        && data.amount is number && data.amount >= 0
-        && data.currency is string && data.currency.size() <= 10
-        && data.paidAt is string
-        && data.ingestedAt is string
-        && data.status is string && data.status.size() <= 64
-        && data.payer is string && data.payer.size() <= 256
-        && data.payerEmail is string && data.payerEmail.size() <= 256
-        && data.merchant is string && data.merchant.size() <= 256
-        && data.gateway is string && data.gateway.size() <= 128
-        && data.complianceStatus is string && data.complianceStatus.size() <= 128;
+        && data.keys().hasOnly(['id', 'fileName', 'invoiceNumber', 'amount', 'currency', 'paidAt', 'ingestedAt', 'status', 'payer', 'payerEmail', 'merchant', 'gateway', 'dssHandshakeNode', 'dssHash', 'complianceStatus', 'category', 'description', 'proofUrl'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 256
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 128
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000000
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
+        && data.paidAt is string && data.paidAt.size() >= 1 && data.paidAt.size() <= 64
+        && data.ingestedAt is string && data.ingestedAt.size() >= 1 && data.ingestedAt.size() <= 64
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.payer is string && data.payer.size() >= 1 && data.payer.size() <= 256
+        && data.payerEmail is string && data.payerEmail.size() >= 3 && data.payerEmail.size() <= 256
+        && data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 256
+        && data.gateway is string && data.gateway.size() >= 1 && data.gateway.size() <= 128
+        && data.complianceStatus is string && data.complianceStatus.size() >= 1 && data.complianceStatus.size() <= 128
+        && (!('dssHandshakeNode' in data) || (data.dssHandshakeNode is string && data.dssHandshakeNode.size() <= 256))
+        && (!('dssHash' in data) || (data.dssHash is string && data.dssHash.size() <= 256))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 256))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2048))
+        && (!('proofUrl' in data) || (data.proofUrl is string && data.proofUrl.size() <= 2048));
     }
 
     // Jotform Deployment validation
     function isValidJotformDeployment(data) {
       return data.keys().hasAll(['id', 'appName', 'username', 'jotformAppUrl', 'deployedAt', 'status', 'version', 'productionReady'])
-        && data.id is string && data.id.size() <= 128
-        && data.appName is string && data.appName.size() <= 256
-        && data.username is string && data.username.size() <= 128
-        && data.jotformAppUrl is string && data.jotformAppUrl.size() <= 512
-        && data.deployedAt is string
-        && data.status is string && data.status.size() <= 64
-        && data.version is string && data.version.size() <= 32
-        && data.productionReady is bool;
+        && data.keys().hasOnly(['id', 'appName', 'username', 'jotformAppUrl', 'deployedAt', 'status', 'version', 'liveDomain', 'connectedForms', 'syncedRoutes', 'productionReady'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 256
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 128
+        && data.jotformAppUrl is string && data.jotformAppUrl.size() >= 1 && data.jotformAppUrl.size() <= 512
+        && data.deployedAt is string && data.deployedAt.size() >= 1 && data.deployedAt.size() <= 64
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 32
+        && data.productionReady is bool
+        && (!('liveDomain' in data) || (data.liveDomain is string && data.liveDomain.size() <= 256))
+        && (!('connectedForms' in data) || (data.connectedForms is number && data.connectedForms >= 0 && data.connectedForms <= 10000))
+        && (!('syncedRoutes' in data) || isStringBoundedList(data.syncedRoutes, 50));
     }
 
     // SynthID Asset validation
     function isValidSynthidAsset(data) {
       return data.keys().hasAll(['id', 'title', 'modality', 'platform', 'owner', 'watermarkSeed', 'synthidHash', 'status', 'confidenceScore', 'detectedWatermark'])
-        && data.id is string && data.id.size() <= 128
-        && data.title is string && data.title.size() <= 256
-        && data.modality is string && data.modality.size() <= 64
-        && data.platform is string && data.platform.size() <= 128
-        && data.owner is string && data.owner.size() <= 128
-        && data.watermarkSeed is string && data.watermarkSeed.size() <= 256
-        && data.synthidHash is string && data.synthidHash.size() <= 256
-        && data.status is string && data.status.size() <= 64
-        && data.confidenceScore is number
-        && data.detectedWatermark is bool;
+        && data.keys().hasOnly(['id', 'title', 'modality', 'platform', 'owner', 'authorIdentity', 'watermarkSeed', 'synthidHash', 'status', 'confidenceScore', 'detectedWatermark', 'tamperProof', 'crossPlatformUrl', 'createdAt', 'lastSyncAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
+        && data.modality is string && (data.modality == 'text' || data.modality == 'image' || data.modality == 'audio' || data.modality == 'video' || data.modality == 'code' || data.modality == 'document') && data.modality.size() <= 64
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 128
+        && data.owner is string && data.owner.size() >= 1 && data.owner.size() <= 128
+        && data.watermarkSeed is string && data.watermarkSeed.size() >= 1 && data.watermarkSeed.size() <= 256
+        && data.synthidHash is string && data.synthidHash.size() >= 1 && data.synthidHash.size() <= 256
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.confidenceScore is number && data.confidenceScore >= 0 && data.confidenceScore <= 100
+        && data.detectedWatermark is bool
+        && (!('authorIdentity' in data) || (data.authorIdentity is string && data.authorIdentity.size() <= 256))
+        && (!('tamperProof' in data) || data.tamperProof is bool)
+        && (!('crossPlatformUrl' in data) || (data.crossPlatformUrl is string && data.crossPlatformUrl.size() <= 1024))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('lastSyncAt' in data) || (data.lastSyncAt is string && data.lastSyncAt.size() <= 64));
     }
 
     // SynthID Verification validation
     function isValidSynthidVerification(data) {
       return data.keys().hasAll(['id', 'assetId', 'verifiedBy', 'modality', 'confidence', 'detectionMethod', 'timestamp', 'status'])
-        && data.id is string && data.id.size() <= 128
-        && data.assetId is string && data.assetId.size() <= 128
-        && data.verifiedBy is string && data.verifiedBy.size() <= 128
-        && data.modality is string && data.modality.size() <= 64
-        && data.confidence is number
-        && data.detectionMethod is string && data.detectionMethod.size() <= 128
-        && data.timestamp is string
-        && data.status is string && data.status.size() <= 64;
+        && data.keys().hasOnly(['id', 'assetId', 'verifiedBy', 'modality', 'confidence', 'detectionMethod', 'sovereignSignature', 'timestamp', 'status'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 128
+        && data.verifiedBy is string && data.verifiedBy.size() >= 1 && data.verifiedBy.size() <= 128
+        && data.modality is string && data.modality.size() >= 1 && data.modality.size() <= 64
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+        && data.detectionMethod is string && data.detectionMethod.size() >= 1 && data.detectionMethod.size() <= 128
+        && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && (!('sovereignSignature' in data) || (data.sovereignSignature is string && data.sovereignSignature.size() <= 512));
     }
 
     // IBM Bob Config validation
     function isValidIbmBobConfig(data) {
       return data.keys().hasAll(['id', 'email', 'username', 'version', 'activeMode', 'activeModel', 'status', 'lastSyncedAt'])
-        && data.id is string && data.id.size() <= 128
-        && data.email is string && data.email.size() <= 128
-        && data.username is string && data.username.size() <= 128
-        && data.version is string && data.version.size() <= 64
+        && data.keys().hasOnly(['id', 'email', 'username', 'version', 'activeMode', 'activeModel', 'status', 'lastSyncedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 128
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 128
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 64
         && data.activeMode is string && (data.activeMode == 'agent' || data.activeMode == 'plan' || data.activeMode == 'ask')
-        && data.activeModel is string && data.activeModel.size() <= 128
-        && data.status is string && data.status.size() <= 64
-        && data.lastSyncedAt is string;
+        && data.activeModel is string && data.activeModel.size() >= 1 && data.activeModel.size() <= 128
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.lastSyncedAt is string && data.lastSyncedAt.size() >= 1 && data.lastSyncedAt.size() <= 64;
     }
 
     // Mintlify Page validation
     function isValidMintlifyPage(data) {
       return data.keys().hasAll(['slug', 'title', 'group', 'contentMdx', 'lastUpdated', 'author', 'status'])
-        && data.slug is string && data.slug.size() <= 256
-        && data.title is string && data.title.size() <= 256
-        && data.group is string && data.group.size() <= 128
+        && data.keys().hasOnly(['slug', 'title', 'description', 'group', 'tab', 'category', 'contentMdx', 'lastUpdated', 'author', 'status'])
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 256
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
+        && data.group is string && data.group.size() >= 1 && data.group.size() <= 128
         && data.contentMdx is string && data.contentMdx.size() <= 65536
-        && data.lastUpdated is string
-        && data.author is string && data.author.size() <= 128
-        && data.status is string && data.status.size() <= 64;
+        && data.lastUpdated is string && data.lastUpdated.size() >= 1 && data.lastUpdated.size() <= 64
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 128
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1024))
+        && (!('tab' in data) || (data.tab is string && data.tab.size() <= 128))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 128));
     }
 
-    // Rules for Metrics collection
+    // Vertex AI IAM Role validation
+    function isValidVertexIamRole(data) {
+      return data.keys().hasAll(['id', 'roleId', 'title', 'sourceUrl', 'status', 'ingestedAt', 'enforcedBy', 'sovereignHash'])
+        && data.keys().hasOnly(['id', 'roleId', 'title', 'description', 'sourceUrl', 'status', 'ingestedAt', 'enforcedBy', 'sovereignHash', 'totalPermissions'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.roleId is string && data.roleId.size() >= 1 && data.roleId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 128
+        && data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 512
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.ingestedAt is string && data.ingestedAt.size() >= 1 && data.ingestedAt.size() <= 64
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.sovereignHash is string && data.sovereignHash.size() >= 1 && data.sovereignHash.size() <= 128
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2048))
+        && (!('totalPermissions' in data) || (data.totalPermissions is number && data.totalPermissions >= 0 && data.totalPermissions <= 50000));
+    }
+
+    // App State Snapshot validation
+    function isValidAppSnapshot(data) {
+      return data.keys().hasAll(['id', 'name', 'createdAt', 'createdBy', 'version'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'createdAt', 'createdBy', 'version', 'activeTab', 'dssIntegrityHash', 'statePayload', 'source', 'tags'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 256
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 64
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1024))
+        && (!('activeTab' in data) || (data.activeTab is string && data.activeTab.size() <= 64))
+        && (!('dssIntegrityHash' in data) || (data.dssIntegrityHash is string && data.dssIntegrityHash.size() <= 256))
+        && (!('statePayload' in data) || data.statePayload is map)
+        && (!('source' in data) || (data.source is string && data.source.size() <= 64))
+        && (!('tags' in data) || isStringBoundedList(data.tags, 25));
+    }
+
+    // Gemina Document validation
+    function isValidGeminaDocument(data) {
+      return data.keys().hasAll(['id', 'name', 'fileName', 'folderId', 'folderName', 'status', 'ownerEmail'])
+        && data.keys().hasOnly(['id', 'name', 'fileName', 'fileSize', 'fileType', 'folderId', 'folderName', 'status', 'confidenceScore', 'arrangementReason', 'tags', 'ownerEmail', 'createdAt', 'lastArrangedAt', 'dssHash', 'synthidWatermarked', 'sourceUrl', 'previewUrl'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 256
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 256
+        && data.folderId is string && data.folderId.size() >= 1 && data.folderId.size() <= 128
+        && data.folderName is string && data.folderName.size() >= 1 && data.folderName.size() <= 128
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.ownerEmail is string && data.ownerEmail == 'neilbalog07@gmail.com' && data.ownerEmail.size() <= 128
+        && (!('fileSize' in data) || (data.fileSize is string && data.fileSize.size() <= 64))
+        && (!('fileType' in data) || (data.fileType is string && data.fileType.size() <= 64))
+        && (!('confidenceScore' in data) || (data.confidenceScore is number && data.confidenceScore >= 0 && data.confidenceScore <= 100))
+        && (!('arrangementReason' in data) || (data.arrangementReason is string && data.arrangementReason.size() <= 1024))
+        && (!('tags' in data) || isStringBoundedList(data.tags, 25))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('lastArrangedAt' in data) || (data.lastArrangedAt is string && data.lastArrangedAt.size() <= 64))
+        && (!('dssHash' in data) || (data.dssHash is string && data.dssHash.size() <= 256))
+        && (!('synthidWatermarked' in data) || data.synthidWatermarked is bool)
+        && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 1024))
+        && (!('previewUrl' in data) || (data.previewUrl is string && data.previewUrl.size() <= 1024));
+    }
+
+    // Gemina Folder validation
+    function isValidGeminaFolder(data) {
+      return data.keys().hasAll(['id', 'name', 'path'])
+        && data.keys().hasOnly(['id', 'name', 'path', 'description', 'color', 'iconName', 'documentCount', 'totalSize'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 128
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 256
+        && (!('description' in data) || (data.description is string && data.description.size() <= 512))
+        && (!('color' in data) || (data.color is string && data.color.size() <= 64))
+        && (!('iconName' in data) || (data.iconName is string && data.iconName.size() <= 64))
+        && (!('documentCount' in data) || (data.documentCount is number && data.documentCount >= 0 && data.documentCount <= 1000000))
+        && (!('totalSize' in data) || (data.totalSize is string && data.totalSize.size() <= 64));
+    }
+
+    // Compute Engine v1 Discovery Snapshot validation (strict key allowlist + single-principal enforcement)
+    function isValidComputeDiscoverySnapshot(data) {
+      return data.keys().hasAll(['id', 'apiId', 'revision', 'discoveryRestUrl', 'baseUrl', 'totalResources', 'totalMethods', 'totalSchemas', 'sourceMode', 'ingestedAt', 'enforcedBy', 'sovereignHash'])
+        && data.keys().hasOnly(['id', 'apiId', 'revision', 'discoveryRestUrl', 'baseUrl', 'totalResources', 'totalMethods', 'totalSchemas', 'sourceMode', 'ingestedAt', 'enforcedBy', 'sovereignHash'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.apiId is string && data.apiId.size() >= 1 && data.apiId.size() <= 64
+        && data.revision is string && data.revision.size() >= 1 && data.revision.size() <= 64
+        && data.discoveryRestUrl is string && data.discoveryRestUrl == 'https://www.googleapis.com/discovery/v1/apis/compute/v1/rest' && data.discoveryRestUrl.size() <= 256
+        && data.baseUrl is string && data.baseUrl.size() >= 1 && data.baseUrl.size() <= 256
+        && data.totalResources is number && data.totalResources >= 0 && data.totalResources <= 10000
+        && data.totalMethods is number && data.totalMethods >= 0 && data.totalMethods <= 50000
+        && data.totalSchemas is number && data.totalSchemas >= 0 && data.totalSchemas <= 50000
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_UPSTREAM' || data.sourceMode == 'LOCAL_RESILIENT_CACHE') && data.sourceMode.size() <= 64
+        && data.ingestedAt is string && data.ingestedAt.size() >= 1 && data.ingestedAt.size() <= 64
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.sovereignHash is string && data.sovereignHash.size() >= 1 && data.sovereignHash.size() <= 128;
+    }
+
+    // MCP Toolbox for Databases (googleapis/mcp-toolbox) configuration validation
+    function isValidMcpToolboxConfig(data) {
+      return data.keys().hasAll(['id', 'canonicalRepo', 'version', 'sourcesCount', 'toolsCount', 'toolsYaml', 'sovereignHash', 'enforcedBy', 'syncedAt'])
+        && data.keys().hasOnly(['id', 'canonicalRepo', 'version', 'sourcesCount', 'toolsCount', 'toolsYaml', 'sovereignHash', 'enforcedBy', 'syncedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.canonicalRepo is string && data.canonicalRepo.size() >= 1 && data.canonicalRepo.size() <= 128
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 64
+        && data.sourcesCount is number && data.sourcesCount >= 0 && data.sourcesCount <= 1000
+        && data.toolsCount is number && data.toolsCount >= 0 && data.toolsCount <= 5000
+        && data.toolsYaml is string && data.toolsYaml.size() >= 1 && data.toolsYaml.size() <= 32768
+        && data.sovereignHash is string && data.sovereignHash.size() >= 1 && data.sovereignHash.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.syncedAt is string && data.syncedAt.size() >= 1 && data.syncedAt.size() <= 64;
+    }
+
+    // Google Maps Platform Sovereign GeoWaypoint validation (strict key allowlist, numeric bounds, single-principal lock)
+    function isValidGeoWaypoint(data) {
+      return data.keys().hasAll(['id', 'label', 'placeId', 'formattedAddress', 'lat', 'lng', 'category', 'enforcedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'label', 'placeId', 'formattedAddress', 'lat', 'lng', 'category', 'enforcedBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.placeId is string && data.placeId.size() <= 256
+        && data.formattedAddress is string && data.formattedAddress.size() <= 512
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.category is string && (data.category == 'operations' || data.category == 'datacenter' || data.category == 'waypoint' || data.category == 'hq')
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    // Reown WalletKit.Pay settlement transaction validation (strict key allowlist + single-principal lock)
+    function isValidWalletPayTransaction(data) {
+      return data.keys().hasAll(['paymentId', 'optionId', 'paymentLink', 'merchantName', 'account', 'chainId', 'amountFormatted', 'status', 'txHash', 'sovereignChecksum', 'enforcedBy', 'confirmedAt'])
+        && data.keys().hasOnly(['paymentId', 'optionId', 'paymentLink', 'merchantName', 'account', 'chainId', 'amountFormatted', 'status', 'txHash', 'sovereignChecksum', 'enforcedBy', 'confirmedAt'])
+        && data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 128
+        && data.optionId is string && data.optionId.size() >= 1 && data.optionId.size() <= 128
+        && data.paymentLink is string && data.paymentLink.size() >= 1 && data.paymentLink.size() <= 1024
+        && data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 256
+        && data.account is string && data.account.size() >= 1 && data.account.size() <= 160
+        && data.chainId is string && data.chainId.size() >= 1 && data.chainId.size() <= 64
+        && data.amountFormatted is string && data.amountFormatted.size() >= 1 && data.amountFormatted.size() <= 64
+        && data.status is string && (data.status == 'REQUIRES_ACTION' || data.status == 'PROCESSING' || data.status == 'SUCCEEDED' || data.status == 'FAILED' || data.status == 'EXPIRED')
+        && data.txHash is string && data.txHash.size() >= 1 && data.txHash.size() <= 160
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.confirmedAt is string && data.confirmedAt.size() >= 1 && data.confirmedAt.size() <= 64;
+    }
+
+    // Google Lighthouse Audit Snapshot validation (strict key allowlist, score bounds, single-principal lock)
+    function isValidLighthouseAudit(data) {
+      return data.keys().hasAll(['auditId', 'targetUrl', 'strategy', 'extensionId', 'overallScore', 'performanceScore', 'accessibilityScore', 'bestPracticesScore', 'seoScore', 'statusCode', 'ttfbMs', 'payloadBytes', 'psiStatus', 'sovereignChecksum', 'enforcedBy', 'auditedAt'])
+        && data.keys().hasOnly(['auditId', 'targetUrl', 'strategy', 'extensionId', 'overallScore', 'performanceScore', 'accessibilityScore', 'bestPracticesScore', 'seoScore', 'statusCode', 'ttfbMs', 'payloadBytes', 'psiStatus', 'sovereignChecksum', 'enforcedBy', 'auditedAt'])
+        && data.auditId is string && data.auditId.size() >= 1 && data.auditId.size() <= 128
+        && data.targetUrl is string && data.targetUrl.size() >= 1 && data.targetUrl.size() <= 1024
+        && data.strategy is string && (data.strategy == 'desktop' || data.strategy == 'mobile')
+        && data.extensionId is string && data.extensionId == 'blipmdconlkpinefehnmjammfjpmpbjk'
+        && data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 100
+        && data.performanceScore is number && data.performanceScore >= 0 && data.performanceScore <= 100
+        && data.accessibilityScore is number && data.accessibilityScore >= 0 && data.accessibilityScore <= 100
+        && data.bestPracticesScore is number && data.bestPracticesScore >= 0 && data.bestPracticesScore <= 100
+        && data.seoScore is number && data.seoScore >= 0 && data.seoScore <= 100
+        && data.statusCode is number && data.statusCode >= 100 && data.statusCode <= 599
+        && data.ttfbMs is number && data.ttfbMs >= 0 && data.ttfbMs <= 600000
+        && data.payloadBytes is number && data.payloadBytes >= 0 && data.payloadBytes <= 104857600
+        && data.psiStatus is string && (data.psiStatus == 'live_psi' || data.psiStatus == 'http_dom_engine')
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.auditedAt is string && data.auditedAt.size() >= 1 && data.auditedAt.size() <= 64;
+    }
+
+    // NEOXZ & Founder Funds Co-Allocation Settlement validation (strict allowlist + numeric bounds + single-principal lock)
+    function isValidFounderFundAllocation(data) {
+      return data.keys().hasAll(['allocId', 'paymentId', 'vaultId', 'vaultLabel', 'paymentLink', 'merchantName', 'chainId', 'totalUsdc', 'neoxzShareUsdc', 'founderShareUsdc', 'txHash', 'sovereignChecksum', 'enforcedBy', 'settledAt'])
+        && data.keys().hasOnly(['allocId', 'paymentId', 'vaultId', 'vaultLabel', 'paymentLink', 'merchantName', 'chainId', 'totalUsdc', 'neoxzShareUsdc', 'founderShareUsdc', 'txHash', 'sovereignChecksum', 'enforcedBy', 'settledAt'])
+        && data.allocId is string && data.allocId.size() >= 1 && data.allocId.size() <= 128
+        && data.paymentId is string && data.paymentId.size() >= 1 && data.paymentId.size() <= 128
+        && data.vaultId is string && (data.vaultId == 'neoxz-corp-treasury' || data.vaultId == 'founder-reserve-nebru' || data.vaultId == 'neoxz-founder-coalloc' || data.vaultId == 'neoxz-rnd-compute')
+        && data.vaultLabel is string && data.vaultLabel.size() >= 1 && data.vaultLabel.size() <= 160
+        && data.paymentLink is string && data.paymentLink.size() >= 1 && data.paymentLink.size() <= 1024
+        && data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 256
+        && data.chainId is string && data.chainId.size() >= 1 && data.chainId.size() <= 64
+        && data.totalUsdc is number && data.totalUsdc > 0 && data.totalUsdc <= 10000000
+        && data.neoxzShareUsdc is number && data.neoxzShareUsdc >= 0 && data.neoxzShareUsdc <= 10000000
+        && data.founderShareUsdc is number && data.founderShareUsdc >= 0 && data.founderShareUsdc <= 10000000
+        && data.txHash is string && data.txHash.size() >= 1 && data.txHash.size() <= 160
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.settledAt is string && data.settledAt.size() >= 1 && data.settledAt.size() <= 64;
+    }
+
+    // Tokenized NEOXZ & Founder Fund ERC-20 / CAIP-19 WalletConnect Asset validation
+    function isValidTokenizedFundAsset(data) {
+      return data.keys().hasAll(['tokenId', 'symbol', 'name', 'sourceVaultId', 'sourceVaultLabel', 'standard', 'chainId', 'chainName', 'contractAddress', 'caip19AssetId', 'decimals', 'mintedSupplyTokens', 'ingestedWalletConnectBalance', 'walletConnectProjectId', 'neoxzBackingPct', 'founderBackingPct', 'status', 'txHash', 'sovereignChecksum', 'enforcedBy', 'mintedAt', 'ingestedAt'])
+        && data.keys().hasOnly(['tokenId', 'symbol', 'name', 'sourceVaultId', 'sourceVaultLabel', 'standard', 'chainId', 'chainName', 'contractAddress', 'caip19AssetId', 'decimals', 'mintedSupplyTokens', 'ingestedWalletConnectBalance', 'walletConnectProjectId', 'neoxzBackingPct', 'founderBackingPct', 'status', 'txHash', 'sovereignChecksum', 'enforcedBy', 'mintedAt', 'ingestedAt'])
+        && data.tokenId is string && data.tokenId.size() >= 1 && data.tokenId.size() <= 128
+        && data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.sourceVaultId is string && (data.sourceVaultId == 'neoxz-corp-treasury' || data.sourceVaultId == 'founder-reserve-nebru' || data.sourceVaultId == 'neoxz-founder-coalloc' || data.sourceVaultId == 'neoxz-rnd-compute')
+        && data.sourceVaultLabel is string && data.sourceVaultLabel.size() >= 1 && data.sourceVaultLabel.size() <= 160
+        && data.standard is string && data.standard.size() >= 1 && data.standard.size() <= 64
+        && data.chainId is string && data.chainId.size() >= 1 && data.chainId.size() <= 64
+        && data.chainName is string && data.chainName.size() >= 1 && data.chainName.size() <= 64
+        && data.contractAddress is string && data.contractAddress.size() >= 1 && data.contractAddress.size() <= 128
+        && data.caip19AssetId is string && data.caip19AssetId.size() >= 1 && data.caip19AssetId.size() <= 192
+        && data.decimals is number && data.decimals >= 0 && data.decimals <= 18
+        && data.mintedSupplyTokens is number && data.mintedSupplyTokens > 0 && data.mintedSupplyTokens <= 100000000
+        && data.ingestedWalletConnectBalance is number && data.ingestedWalletConnectBalance >= 0 && data.ingestedWalletConnectBalance <= 100000000
+        && data.walletConnectProjectId is string && data.walletConnectProjectId.size() >= 1 && data.walletConnectProjectId.size() <= 128
+        && data.neoxzBackingPct is number && data.neoxzBackingPct >= 0 && data.neoxzBackingPct <= 100
+        && data.founderBackingPct is number && data.founderBackingPct >= 0 && data.founderBackingPct <= 100
+        && data.status is string && (data.status == 'INGESTED_WALLETCONNECT' || data.status == 'MINTED_PENDING_INGEST')
+        && data.txHash is string && data.txHash.size() >= 1 && data.txHash.size() <= 160
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.mintedAt is string && data.mintedAt.size() >= 1 && data.mintedAt.size() <= 64
+        && data.ingestedAt is string && data.ingestedAt.size() <= 64;
+    }
+
+    // NEOXZ AERODYNAMICS DESIGN (Meta AI Internal Flow Lifting) Snapshot validation
+    function isValidAerodynamicsDesign(data) {
+      return data.keys().hasAll(['designId', 'artifactUuid', 'displayTitle', 'ductVelocityMs', 'plenumPressureKpa', 'statorPitchDeg', 'diffuserExpansionRatio', 'netLiftForceN', 'liftToDragRatio', 'activeTierId', 'projectedArrUsd', 'walletPayLink', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['designId', 'artifactUuid', 'displayTitle', 'ductVelocityMs', 'plenumPressureKpa', 'statorPitchDeg', 'diffuserExpansionRatio', 'netLiftForceN', 'liftToDragRatio', 'activeTierId', 'projectedArrUsd', 'walletPayLink', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.designId is string && data.designId.size() >= 1 && data.designId.size() <= 128
+        && data.artifactUuid is string && data.artifactUuid.size() >= 1 && data.artifactUuid.size() <= 64
+        && data.displayTitle is string && data.displayTitle.size() >= 1 && data.displayTitle.size() <= 160
+        && data.ductVelocityMs is number && data.ductVelocityMs >= 15 && data.ductVelocityMs <= 140
+        && data.plenumPressureKpa is number && data.plenumPressureKpa >= 0.5 && data.plenumPressureKpa <= 28
+        && data.statorPitchDeg is number && data.statorPitchDeg >= 2 && data.statorPitchDeg <= 28
+        && data.diffuserExpansionRatio is number && data.diffuserExpansionRatio >= 1.05 && data.diffuserExpansionRatio <= 2.2
+        && data.netLiftForceN is number && data.netLiftForceN >= 0 && data.netLiftForceN <= 500000
+        && data.liftToDragRatio is number && data.liftToDragRatio >= 0 && data.liftToDragRatio <= 500
+        && data.activeTierId is string && data.activeTierId.size() >= 1 && data.activeTierId.size() <= 64
+        && data.projectedArrUsd is number && data.projectedArrUsd >= 0 && data.projectedArrUsd <= 100000000
+        && data.walletPayLink is string && data.walletPayLink.size() <= 1024
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Rules for Metrics collection (Sovereign Principal Read-Only)
     match /metrics/{docId} {
-      allow read: if isSignedIn();
-      allow write: if false; // Metrics can only be updated from trusted cloud/server workflows
+      allow get: if isSovereignPrincipal() && isValidId(docId);
+      allow list: if isSovereignPrincipal();
+      allow write: if false; // Metrics can only be updated from trusted server workflows
     }
 
-    // Rules for Events collection
+    // Rules for Events collection (Immutable Sovereign Audit Trail)
     match /events/{eventId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(eventId) && isValidEvent(incoming());
+      allow get: if isSovereignPrincipal() && isValidId(eventId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(eventId) && isValidEvent(incoming());
       allow update, delete: if false; // System audit trails are immutable
     }
 
-    // Rules for Maya Transactions collection
+    // Rules for Maya Transactions collection (Sovereign Ledger with Terminal State Locking)
     match /mayaTransactions/{txnId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(txnId) && isValidMayaTransaction(incoming());
-      allow update: if isSignedIn() && isValidId(txnId) && isValidMayaTransaction(incoming()) && (
-        incoming().diff(existing()).affectedKeys().hasOnly(['status']) // Only allow status updates
-      );
+      allow get: if isSovereignPrincipal() && isValidId(txnId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal()
+        && isValidId(txnId)
+        && isValidMayaTransaction(incoming())
+        && incoming().id == txnId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(txnId)
+        && isValidMayaTransaction(incoming())
+        && existing().status != 'COMPLETED'
+        && existing().status != 'FAILED'
+        && incoming().id == existing().id
+        && incoming().amount == existing().amount
+        && incoming().currency == existing().currency
+        && incoming().ref == existing().ref
+        && incoming().time == existing().time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
       allow delete: if false; // Ledger records cannot be deleted
     }
 
     // Rules for Ingested Billing Receipts collection
     match /billingReceipts/{receiptId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(receiptId) && isValidBillingReceipt(incoming());
-      allow update: if isSignedIn() && isValidId(receiptId) && isValidBillingReceipt(incoming());
+      allow get: if isSovereignPrincipal() && isValidId(receiptId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal()
+        && isValidId(receiptId)
+        && isValidBillingReceipt(incoming())
+        && incoming().id == receiptId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(receiptId)
+        && isValidBillingReceipt(incoming())
+        && incoming().id == existing().id
+        && incoming().ingestedAt == existing().ingestedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'complianceStatus', 'description', 'proofUrl']);
       allow delete: if false; // Compliance and audit ledger receipts are immutable
     }
 
     // Rules for AMD Profiles collection
     match /amdProfiles/{userId} {
-      allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId) && isValidAmdProfile(incoming());
-      allow delete: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false; // No blanket user profile listing
+      allow create: if isOwner(userId) && isValidId(userId) && isValidAmdProfile(incoming());
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidAmdProfile(incoming())
+        && incoming().developerId == existing().developerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'level', 'reputation', 'primaryGpu', 'ingestedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
 
     // Rules for Business Emails collection
     match /businessEmails/{emailId} {
-      allow read: if isSignedIn() && (existing() == null || existing().owner == request.auth.uid);
-      allow create, update: if isSignedIn() && isValidId(emailId) && isValidBusinessEmail(incoming()) && incoming().owner == request.auth.uid;
-      allow delete: if isSignedIn() && (existing() == null || existing().owner == request.auth.uid);
+      allow get: if isSovereignPrincipal() && isValidId(emailId) && existing().owner == request.auth.uid;
+      allow list: if isSovereignPrincipal() && existing().owner == request.auth.uid;
+      allow create: if isSovereignPrincipal() && isValidId(emailId) && isValidBusinessEmail(incoming());
+      allow update: if isSovereignPrincipal()
+        && isValidId(emailId)
+        && isValidBusinessEmail(incoming())
+        && existing().owner == request.auth.uid
+        && incoming().owner == existing().owner
+        && incoming().email == existing().email
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'domain', 'ingestedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(emailId) && existing().owner == request.auth.uid;
     }
 
     // Rules for IBM Quantum Configurations collection
     match /ibmQuantumConfigs/{configId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(configId) && isValidQuantumConfig(incoming());
-      allow delete: if isSignedIn();
+      allow get: if isSovereignPrincipal() && isValidId(configId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(configId) && isValidQuantumConfig(incoming()) && incoming().id == configId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(configId)
+        && isValidQuantumConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantumUrl', 'apiToken', 'hubGroupProject', 'status', 'description', 'selectedBackend']);
+      allow delete: if isSovereignPrincipal() && isValidId(configId);
     }
 
     // Rules for Bindplane Configurations collection
     match /bindplaneConfigs/{configId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(configId) && isValidBindplaneConfig(incoming());
-      allow delete: if isSignedIn();
+      allow get: if isSovereignPrincipal() && isValidId(configId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(configId) && isValidBindplaneConfig(incoming()) && incoming().id == configId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(configId)
+        && isValidBindplaneConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().revision >= existing().revision
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ingestUrl', 'status', 'description', 'revision']);
+      allow delete: if isSovereignPrincipal() && isValidId(configId);
     }
 
     // Rules for User Notification Preferences
     match /notificationPreferences/{userId} {
-      allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId) && isValidNotificationPreference(incoming()) && incoming().userId == request.auth.uid;
-      allow delete: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false; // No blanket preference scraping
+      allow create: if isOwner(userId) && isValidId(userId) && isValidNotificationPreference(incoming());
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidNotificationPreference(incoming())
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['pushEnabled', 'soundEnabled', 'toastsEnabled', 'importantEvents', 'newFeatures', 'recommendations', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
 
     // Rules for User Notifications collection
     match /notifications/{notificationId} {
-      allow read: if isSignedIn() && (existing() == null || existing().userId == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(notificationId) && isValidAppNotification(incoming()) && incoming().userId == request.auth.uid;
-      allow update: if isSignedIn() && isValidId(notificationId) && isValidAppNotification(incoming()) && incoming().userId == request.auth.uid;
-      allow delete: if isSignedIn() && (existing() == null || existing().userId == request.auth.uid);
+      allow get: if isSovereignPrincipal() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSovereignPrincipal() && existing().userId == request.auth.uid;
+      allow create: if isSovereignPrincipal() && isValidId(notificationId) && isValidAppNotification(incoming()) && incoming().id == notificationId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(notificationId)
+        && isValidAppNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'title', 'message', 'timestamp']);
+      allow delete: if isSovereignPrincipal() && isValidId(notificationId) && existing().userId == request.auth.uid;
     }
 
     // Rules for Jotform Deployments collection
     match /jotformDeployments/{deploymentId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(deploymentId) && isValidJotformDeployment(incoming());
-      allow delete: if isSignedIn();
+      allow get: if isSovereignPrincipal() && isValidId(deploymentId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(deploymentId) && isValidJotformDeployment(incoming()) && incoming().id == deploymentId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(deploymentId)
+        && isValidJotformDeployment(incoming())
+        && incoming().id == existing().id
+        && incoming().username == existing().username
+        && incoming().deployedAt == existing().deployedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['appName', 'jotformAppUrl', 'status', 'version', 'liveDomain', 'connectedForms', 'syncedRoutes', 'productionReady']);
+      allow delete: if isSovereignPrincipal() && isValidId(deploymentId);
     }
 
     // Rules for SynthID Assets collection
     match /synthidAssets/{assetId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(assetId) && isValidSynthidAsset(incoming());
-      allow delete: if isSignedIn();
+      allow get: if isSovereignPrincipal() && isValidId(assetId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(assetId) && isValidSynthidAsset(incoming()) && incoming().id == assetId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(assetId)
+        && isValidSynthidAsset(incoming())
+        && incoming().id == existing().id
+        && incoming().owner == existing().owner
+        && incoming().watermarkSeed == existing().watermarkSeed
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'modality', 'platform', 'authorIdentity', 'synthidHash', 'status', 'confidenceScore', 'detectedWatermark', 'tamperProof', 'crossPlatformUrl', 'lastSyncAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(assetId);
     }
 
-    // Rules for SynthID Verifications collection
+    // Rules for SynthID Verifications collection (Immutable Verification Log)
     match /synthidVerifications/{verifyId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(verifyId) && isValidSynthidVerification(incoming());
+      allow get: if isSovereignPrincipal() && isValidId(verifyId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(verifyId) && isValidSynthidVerification(incoming()) && incoming().id == verifyId;
       allow update, delete: if false; // Verification audit records are immutable
     }
 
     // Rules for IBM Bob Configurations collection
     match /ibmBobConfigs/{configId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(configId) && isValidIbmBobConfig(incoming());
-      allow delete: if isSignedIn();
+      allow get: if isSovereignPrincipal() && isValidId(configId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(configId) && isValidIbmBobConfig(incoming()) && incoming().id == configId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(configId)
+        && isValidIbmBobConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().username == existing().username
+        && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'activeMode', 'activeModel', 'status', 'lastSyncedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(configId);
     }
 
     // Rules for Mintlify Pages collection
     match /mintlifyPages/{pageId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidMintlifyPage(incoming());
-      allow delete: if isSignedIn();
+      allow get: if isSovereignPrincipal() && isValidId(pageId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(pageId) && isValidMintlifyPage(incoming());
+      allow update: if isSovereignPrincipal()
+        && isValidId(pageId)
+        && isValidMintlifyPage(incoming())
+        && incoming().slug == existing().slug
+        && incoming().author == existing().author
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'group', 'tab', 'category', 'contentMdx', 'lastUpdated', 'status']);
+      allow delete: if isSovereignPrincipal() && isValidId(pageId);
+    }
+
+    // Rules for Vertex AI IAM Roles collection
+    match /vertexIamRoles/{roleId} {
+      allow get: if isSovereignPrincipal() && isValidId(roleId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal() && isValidId(roleId) && isValidVertexIamRole(incoming()) && incoming().id == roleId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(roleId)
+        && isValidVertexIamRole(incoming())
+        && incoming().id == existing().id
+        && incoming().roleId == existing().roleId
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'sourceUrl', 'status', 'ingestedAt', 'sovereignHash', 'totalPermissions']);
+      allow delete: if isSovereignPrincipal() && isValidId(roleId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for App State Snapshots collection
+    match /appSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(snapshotId) && isValidAppSnapshot(incoming()) && incoming().id == snapshotId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidAppSnapshot(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'version', 'activeTab', 'dssIntegrityHash', 'statePayload', 'source', 'tags']);
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId);
+    }
+
+    // Rules for Gemina Documents collection
+    match /geminaDocuments/{docId} {
+      allow get: if isSovereignPrincipal() && isValidId(docId) && existing().ownerEmail == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().ownerEmail == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal() && isValidId(docId) && isValidGeminaDocument(incoming()) && incoming().id == docId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(docId)
+        && isValidGeminaDocument(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'fileName', 'fileSize', 'fileType', 'folderId', 'folderName', 'status', 'confidenceScore', 'arrangementReason', 'tags', 'lastArrangedAt', 'dssHash', 'synthidWatermarked', 'sourceUrl', 'previewUrl']);
+      allow delete: if isSovereignPrincipal() && isValidId(docId) && existing().ownerEmail == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Gemina Folders collection
+    match /geminaFolders/{folderId} {
+      allow get: if isSovereignPrincipal() && isValidId(folderId);
+      allow list: if isSovereignPrincipal();
+      allow create: if isSovereignPrincipal() && isValidId(folderId) && isValidGeminaFolder(incoming()) && incoming().id == folderId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(folderId)
+        && isValidGeminaFolder(incoming())
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'path', 'description', 'color', 'iconName', 'documentCount', 'totalSize']);
+      allow delete: if isSovereignPrincipal() && isValidId(folderId);
+    }
+
+    // Rules for Compute Engine v1 Discovery Snapshots collection
+    match /computeDiscoverySnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal() && isValidId(snapshotId) && isValidComputeDiscoverySnapshot(incoming()) && incoming().id == snapshotId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidComputeDiscoverySnapshot(incoming())
+        && incoming().id == existing().id
+        && incoming().apiId == existing().apiId
+        && incoming().discoveryRestUrl == existing().discoveryRestUrl
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['revision', 'baseUrl', 'totalResources', 'totalMethods', 'totalSchemas', 'sourceMode', 'ingestedAt', 'sovereignHash']);
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for MCP Toolbox for Databases Configurations collection
+    match /mcpToolboxConfigs/{configId} {
+      allow get: if isSovereignPrincipal() && isValidId(configId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal() && isValidId(configId) && isValidMcpToolboxConfig(incoming()) && incoming().id == configId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(configId)
+        && isValidMcpToolboxConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().canonicalRepo == existing().canonicalRepo
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'sourcesCount', 'toolsCount', 'toolsYaml', 'sovereignHash', 'syncedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(configId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Google Maps Platform Sovereign GeoWaypoints collection
+    match /geoWaypoints/{waypointId} {
+      allow get: if isSovereignPrincipal() && isValidId(waypointId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal() && isValidId(waypointId) && isValidGeoWaypoint(incoming()) && incoming().id == waypointId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(waypointId)
+        && isValidGeoWaypoint(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'placeId', 'formattedAddress', 'lat', 'lng', 'category', 'updatedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(waypointId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Reown WalletKit.Pay Settlement Ledger (Terminal State Locking & Delete Prohibition)
+    match /walletPayTransactions/{payId} {
+      allow get: if isSovereignPrincipal() && isValidId(payId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(payId)
+        && isValidWalletPayTransaction(incoming())
+        && incoming().paymentId == payId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(payId)
+        && isValidWalletPayTransaction(incoming())
+        && existing().enforcedBy == 'neilbalog07@gmail.com'
+        && existing().status != 'SUCCEEDED'
+        && existing().status != 'FAILED'
+        && existing().status != 'EXPIRED'
+        && incoming().paymentId == existing().paymentId
+        && incoming().optionId == existing().optionId
+        && incoming().account == existing().account
+        && incoming().chainId == existing().chainId
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'txHash', 'sovereignChecksum', 'confirmedAt']);
+      allow delete: if false; // Payment settlement audit records cannot be deleted
+    }
+
+    // Rules for Google Lighthouse Audit Snapshots (Immutable point-in-time reports, owner delete permitted)
+    match /lighthouseAudits/{auditId} {
+      allow get: if isSovereignPrincipal() && isValidId(auditId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(auditId)
+        && isValidLighthouseAudit(incoming())
+        && incoming().auditId == auditId;
+      allow update: if false; // Point-in-time audit reports are immutable snapshots
+      allow delete: if isSovereignPrincipal() && isValidId(auditId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for NEOXZ & Founder Funds Co-Allocation Settlement Ledger (Immutable Financial Audit Log)
+    match /founderFundAllocations/{allocId} {
+      allow get: if isSovereignPrincipal() && isValidId(allocId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(allocId)
+        && isValidFounderFundAllocation(incoming())
+        && incoming().allocId == allocId;
+      allow update, delete: if false; // Co-allocation treasury settlement entries are immutable
+    }
+
+    // Rules for Tokenized NEOXZ & Founder Assets Ingested into WalletConnect
+    match /tokenizedFundAssets/{tokenId} {
+      allow get: if isSovereignPrincipal() && isValidId(tokenId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(tokenId)
+        && isValidTokenizedFundAsset(incoming())
+        && incoming().tokenId == tokenId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(tokenId)
+        && isValidTokenizedFundAsset(incoming())
+        && existing().enforcedBy == 'neilbalog07@gmail.com'
+        && incoming().tokenId == existing().tokenId
+        && incoming().sourceVaultId == existing().sourceVaultId
+        && incoming().contractAddress == existing().contractAddress
+        && incoming().caip19AssetId == existing().caip19AssetId
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().mintedAt == existing().mintedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['mintedSupplyTokens', 'ingestedWalletConnectBalance', 'status', 'txHash', 'sovereignChecksum', 'ingestedAt']);
+      allow delete: if false; // Tokenized treasury audit assets cannot be deleted
+    }
+
+    // Rules for NEOXZ AERODYNAMICS DESIGN Snapshots (Immutable point-in-time CFD & Monetization snapshots)
+    match /aerodynamicsDesigns/{designId} {
+      allow get: if isSovereignPrincipal() && isValidId(designId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(designId)
+        && isValidAerodynamicsDesign(incoming())
+        && incoming().designId == designId;
+      allow update: if false; // Point-in-time aerodynamic & monetization snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(designId) && existing().enforcedBy == 'neilbalog07@gmail.com';
     }
   }
 }

@@ -4,7 +4,7 @@ import { ShieldCheck, AlertTriangle, ExternalLink, RefreshCw, Globe, CheckCircle
 import { motion } from 'motion/react';
 
 interface AuthGateProps {
-  onAuthSuccess: (user: any, token: string) => void;
+  onAuthSuccess: (user: any, token: string | null) => void;
 }
 
 export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
@@ -20,14 +20,9 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
         onAuthSuccess(result.user, result.accessToken);
       }
     } catch (err: any) {
-      console.warn('Google authorization handshake info:', err?.message || err);
-      // Smooth fallback to sovereign node session for verified admin
-      try {
-        const sovereign = await signInAsSovereignAdmin();
-        onAuthSuccess(sovereign.user, sovereign.accessToken);
-      } catch (fallbackErr) {
-        setError('Authorization session error. Please use Sovereign Access below.');
-      }
+      const msg = err?.code || err?.message || String(err);
+      console.warn('Google authorization handshake info:', msg);
+      setError(msg);
     } finally {
       setIsLoggingIn(false);
     }
@@ -50,6 +45,8 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
   const isNetworkError = error && (
     error.toLowerCase().includes('network-request-failed') ||
     error.toLowerCase().includes('network_error') ||
+    error.toLowerCase().includes('popup-blocked') ||
+    error.toLowerCase().includes('popup-closed') ||
     error.toLowerCase().includes('auth/network-request-failed')
   );
 
@@ -88,12 +85,12 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
             </div>
 
             <div>
-              <div className="sys-tag">Sovereign Node Gateway</div>
+              <div className="sys-tag">Sovereign Node Gateway • Single-Principal Lock</div>
               <h1 className="font-display text-5xl sm:text-6xl md:text-7xl font-bold leading-none tracking-tight text-[#f0f0f0] mt-4 mb-4">
                 NEOXZ<br />CORE
               </h1>
               <p className="text-sm text-gray-400 leading-relaxed max-w-md font-sans">
-                Authorize and synchronize Workspace data integration to list, search, and manage secure productivity nodes.
+                Zero-Trust hardened administration enclave exclusively authorized for <strong className="text-white">Neil Rubio Balog (aka NE.B.RU.) of the Philippines</strong> (<code className="text-emerald-400">neilbalog07@gmail.com</code>). Unauthorized external accounts, injections, and protocol overrides are rejected automatically.
               </p>
             </div>
           </div>
@@ -101,10 +98,10 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
           {/* Right Auth Block */}
           <div className="auth-block p-8 sm:p-12 rounded-none relative">
             <div className="font-mono text-[10px] text-gray-400 uppercase tracking-wider mb-6 border-b border-white/15 pb-2 flex justify-between items-center">
-              <span>Synchronize Integration Map</span>
+              <span>Exclusive Principal Verification</span>
               <span className="text-emerald-400 flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" />
-                SOVEREIGN READY
+                ZERO-TRUST ACTIVE
               </span>
             </div>
 

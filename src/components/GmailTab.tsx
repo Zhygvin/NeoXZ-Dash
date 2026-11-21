@@ -3,9 +3,10 @@ import {
   Mail, Send, RefreshCw, User, Calendar as CalendarIcon, Info, ShieldAlert, CheckCircle, Eye, X,
   Plus, Trash2, ShieldCheck, Globe, Building
 } from 'lucide-react';
-import { listGmailMessages, sendGmailEmail, GmailMessage } from '../lib/workspace';
-import { db } from '../lib/firebase';
+import { listGmailMessages, sendGmailEmail, isWorkspaceAuthError, GmailMessage } from '../lib/workspace';
+import { db, isValidGoogleAccessToken } from '../lib/firebase';
 import { collection, query, where, getDocs, setDoc, doc, deleteDoc } from 'firebase/firestore';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface GmailTabProps {
   token: string;
@@ -36,15 +37,29 @@ export default function GmailTab({ token, user }: GmailTabProps) {
   const [isConfirmingSend, setIsConfirmingSend] = useState(false);
   const [isSending, setIsSending] = useState(false);
 
+  const hasGoogleAuth = isValidGoogleAccessToken(token);
+
   const loadMessages = async () => {
+    if (!isValidGoogleAccessToken(token)) {
+      setMessages([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const data = await listGmailMessages(token);
       setMessages(data);
     } catch (err: any) {
-      console.error(err);
-      setError('Failed to query messages ledger. Please check Gmail scope permissions.');
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Gmail authorization required:', err.message);
+        setMessages([]);
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Failed to query messages ledger. Please check Gmail scope permissions.');
+      }
     } finally {
       setLoading(false);
     }
@@ -61,32 +76,55 @@ export default function GmailTab({ token, user }: GmailTabProps) {
         list.push(docSnap.data());
       });
       
-      // If no emails exist, seed neil@neoxz.com and islandvisions1@neoxz.com
-      if (list.length === 0) {
-        const defaultEmails = [
-          {
-            email: 'neil@neoxz.com',
-            domain: 'neoxz.com',
-            status: 'Active / Verified Gateway',
-            ingestedAt: new Date().toISOString(),
-            owner: user.uid
-          },
-          {
-            email: 'islandvisions1@neoxz.com',
-            domain: 'neoxz.com',
-            status: 'Active / Verified Gateway',
-            ingestedAt: new Date().toISOString(),
-            owner: user.uid
-          }
-        ];
-        
-        for (const item of defaultEmails) {
+      const defaultEmails = [
+        {
+          email: 'zhygvin@neoxz.com',
+          domain: 'neoxz.com',
+          status: 'Active / Verified Gateway',
+          ingestedAt: new Date().toISOString(),
+          owner: user.uid
+        },
+        {
+          email: 'neil@neoxz.com',
+          domain: 'neoxz.com',
+          status: 'Active / Verified Gateway',
+          ingestedAt: new Date().toISOString(),
+          owner: user.uid
+        },
+        {
+          email: 'islandvisions1@neoxz.com',
+          domain: 'neoxz.com',
+          status: 'Active / Verified Gateway',
+          ingestedAt: new Date().toISOString(),
+          owner: user.uid
+        }
+      ];
+
+      // Ensure zhygvin@neoxz.com and essential defaults are persisted and loaded
+      for (const item of defaultEmails) {
+        if (!list.some((existing: any) => existing.email === item.email)) {
           const docId = item.email.replace(/[@.]/g, '_');
-          await setDoc(doc(db, 'businessEmails', docId), item);
+          try {
+            await setDoc(doc(db, 'businessEmails', docId), item);
+          } catch (writeErr) {
+            console.warn("Could not save email to Firestore:", writeErr);
+          }
           list.push(item);
         }
       }
+
+      // Prioritize zhygvin@neoxz.com at the top
+      list.sort((a, b) => {
+        if (a.email === 'zhygvin@neoxz.com') return -1;
+        if (b.email === 'zhygvin@neoxz.com') return 1;
+        return 0;
+      });
+
       setBusinessEmails(list);
+      // Pre-select zhygvin@neoxz.com as sender option if primary not chosen
+      if (selectedSender === 'primary' && list.length > 0) {
+        // Keep primary as default or let user switch to zhygvin@neoxz.com
+      }
     } catch (e) {
       console.warn("Could not load business emails from Firestore:", e);
     } finally {
@@ -218,6 +256,14 @@ export default function GmailTab({ token, user }: GmailTabProps) {
         </button>
       </div>
 
+      {!hasGoogleAuth && (
+        <WorkspaceAuthBanner
+          variant="compact"
+          serviceName="Gmail Inbox & Send"
+          description="Sign in with Google to read inbox threads and dispatch messages through Gmail."
+        />
+      )}
+
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400">
           {error}
@@ -253,7 +299,7 @@ export default function GmailTab({ token, user }: GmailTabProps) {
                   </option>
                   {businessEmails.map(b => (
                     <option key={b.email} value={b.email} className="bg-[#0d0d0d] text-white">
-                      {b.email} (Ingested)
+                      {b.email} {b.email === 'zhygvin@neoxz.com' ? '★ (Active Workspace Gateway)' : '(Ingested)'}
                     </option>
                   ))}
                 </select>
@@ -345,21 +391,52 @@ export default function GmailTab({ token, user }: GmailTabProps) {
                 </div>
               ) : businessEmails.length > 0 ? (
                 businessEmails.map(b => (
-                  <div key={b.email} className="bg-white/5 border border-white/5 rounded-lg p-2.5 flex items-center justify-between gap-3 group hover:border-white/15 transition-all">
+                  <div 
+                    key={b.email} 
+                    className={`border rounded-lg p-2.5 flex items-center justify-between gap-3 group transition-all ${
+                      b.email === 'zhygvin@neoxz.com' 
+                        ? 'bg-emerald-950/20 border-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.05)]' 
+                        : 'bg-white/5 border-white/5 hover:border-white/15'
+                    }`}
+                  >
                     <div className="min-w-0">
-                      <p className="text-xs text-gray-200 font-mono truncate">{b.email}</p>
+                      <div className="flex items-center gap-2">
+                        <p className={`text-xs font-mono truncate font-medium ${b.email === 'zhygvin@neoxz.com' ? 'text-emerald-300' : 'text-gray-200'}`}>
+                          {b.email}
+                        </p>
+                        {b.email === 'zhygvin@neoxz.com' && (
+                          <span className="text-[8px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/30 uppercase font-mono font-bold">
+                            WORKSPACE IAM
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
-                        <span className="text-[9px] text-gray-500 font-mono uppercase tracking-widest">{b.domain}</span>
+                        <span className="text-[9px] text-gray-500 font-mono uppercase tracking-widest">{b.domain} &bull; {b.status || 'Active Gateway'}</span>
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleDeleteEmail(b.email)}
-                      className="p-1 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                      title="Decommission Email Node"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSender(b.email)}
+                        className={`text-[9px] font-mono px-2 py-0.5 rounded transition-colors ${
+                          selectedSender === b.email 
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
+                            : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10'
+                        }`}
+                        title="Select as sender identity"
+                      >
+                        {selectedSender === b.email ? 'SELECTED' : 'SELECT'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEmail(b.email)}
+                        className="p-1 text-gray-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
+                        title="Decommission Email Node"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))
               ) : (

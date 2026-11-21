@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { 
   FolderOpen, Search, Trash2, Plus, ExternalLink, RefreshCw, FileText, FileSpreadsheet, File, AlertTriangle 
 } from 'lucide-react';
-import { listDriveFiles, createDriveFile, deleteDriveFile, WorkspaceFile } from '../lib/workspace';
+import { listDriveFiles, createDriveFile, deleteDriveFile, isWorkspaceAuthError, WorkspaceFile } from '../lib/workspace';
+import { isValidGoogleAccessToken } from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface DriveTabProps {
   token: string;
@@ -23,15 +25,29 @@ export default function DriveTab({ token }: DriveTabProps) {
   const [deleteConfirmFile, setDeleteConfirmFile] = useState<WorkspaceFile | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const hasGoogleAuth = isValidGoogleAccessToken(token);
+
   const loadFiles = async (query?: string) => {
+    if (!isValidGoogleAccessToken(token)) {
+      setFiles([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const data = await listDriveFiles(token, query);
       setFiles(data);
     } catch (err: any) {
-      console.error(err);
-      setError('Failed to fetch Drive files. Please check authorization.');
+      if (isWorkspaceAuthError(err)) {
+        console.warn('Drive authorization required:', err.message);
+        setFiles([]);
+        setError(null);
+      } else {
+        console.error(err);
+        setError('Failed to fetch Drive files: ' + (err?.message || 'Unknown error'));
+      }
     } finally {
       setLoading(false);
     }
@@ -118,6 +134,13 @@ export default function DriveTab({ token }: DriveTabProps) {
         </button>
       </div>
 
+      {!hasGoogleAuth && (
+        <WorkspaceAuthBanner
+          serviceName="Google Drive"
+          description="Sign in with Google to browse, create, search, and manage files in your Google Drive explorer."
+        />
+      )}
+
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-xs text-red-400">
           {error}
@@ -125,6 +148,7 @@ export default function DriveTab({ token }: DriveTabProps) {
       )}
 
       {/* Grid Layout: Create node & Search */}
+      {hasGoogleAuth && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Left column: Create file form */}
@@ -265,6 +289,7 @@ export default function DriveTab({ token }: DriveTabProps) {
           </div>
         </div>
       </div>
+      )}
 
       {/* Delete Confirmation Modal (DESTRUCTIVE CONFIRMATION DIALOG REQUIRED BY SKILL) */}
       {deleteConfirmFile && (

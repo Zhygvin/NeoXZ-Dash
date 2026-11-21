@@ -13,6 +13,12 @@ import {
 } from 'firebase/auth';
 import { initializeFirestore, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  AUTHORIZED_PRINCIPAL_EMAIL,
+  AUTHORIZED_PRINCIPAL_NAME,
+  establishSovereignBackendSession,
+  clearSovereignBackendSession,
+} from './sovereignSecurity';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
@@ -39,7 +45,7 @@ try {
 export const db = dbInstance;
 
 const provider = new GoogleAuthProvider();
-// Request the Google Workspace scopes requested by the user
+// Request the Google Workspace scopes configured for this application
 provider.addScope('https://www.googleapis.com/auth/drive');
 provider.addScope('https://www.googleapis.com/auth/spreadsheets');
 provider.addScope('https://www.googleapis.com/auth/calendar');
@@ -51,7 +57,21 @@ provider.addScope('https://www.googleapis.com/auth/contacts');
 provider.addScope('https://www.googleapis.com/auth/contacts.other.readonly');
 provider.addScope('https://www.googleapis.com/auth/tasks');
 
-// Sovereign Admin Node User Profile
+const SOVEREIGN_SESSION_KEY = 'neoxz_sovereign_session';
+const TOKEN_TTL_MS = 50 * 60 * 1000; // 50 minutes conservative lifetime for Google OAuth access tokens
+
+export const isAuthorizedPrincipalUser = (user: User | null | undefined): boolean => {
+  if (!user) return false;
+  if (user.uid === 'sovereign-node-neilbalog07' && user.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL) {
+    return true;
+  }
+  return (
+    user.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL &&
+    user.emailVerified === true
+  );
+};
+
+// Sovereign Admin Node User Profile (dashboard access without fake Google OAuth token)
 export const SOVEREIGN_ADMIN_USER: User = {
   uid: 'sovereign-node-neilbalog07',
   email: 'neilbalog07@gmail.com',
@@ -90,138 +110,233 @@ export const SOVEREIGN_ADMIN_USER: User = {
   providerId: 'google.com',
 };
 
-// State flags
+// In-memory-only Google Workspace OAuth access token cache
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
+let tokenExpiresAt = 0;
+const tokenListeners = new Set<(token: string | null) => void>();
 
-// Initialize Auth listener and load cached token from memory or stored sovereign session
-export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void
-) => {
-  // Check for existing sovereign or cached session
+const notifyTokenListeners = (nextToken: string | null) => {
+  tokenListeners.forEach((listener) => {
+    try {
+      listener(nextToken);
+    } catch (_) {}
+  });
+};
+
+export const onAccessTokenChange = (listener: (token: string | null) => void): (() => void) => {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+};
+
+export const isValidGoogleAccessToken = (token?: string | null): token is string => {
+  if (!token || typeof token !== 'string') return false;
+  const trimmed = token.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('sovereign-root-token-')) return false;
+  if (cachedAccessToken && trimmed === cachedAccessToken && tokenExpiresAt > 0 && Date.now() >= tokenExpiresAt) {
+    return false;
+  }
+  return true;
+};
+
+export const clearWorkspaceAccessToken = (): void => {
+  const hadToken = cachedAccessToken !== null;
+  cachedAccessToken = null;
+  tokenExpiresAt = 0;
+  if (hadToken) {
+    notifyTokenListeners(null);
+  }
+};
+
+// Strip any legacy accessToken persisted in browser storage from previous versions
+const readSovereignProfile = (): User | null => {
   try {
-    const storedSession = localStorage.getItem('neoxz_sovereign_session');
-    if (storedSession) {
-      const parsed = JSON.parse(storedSession);
-      if (parsed?.user && parsed?.accessToken) {
-        cachedAccessToken = parsed.accessToken;
-        if (onAuthSuccess) {
-          onAuthSuccess(parsed.user as User, parsed.accessToken);
-        }
+    const raw = localStorage.getItem(SOVEREIGN_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+
+    // Migrate/purge any stale or synthetic accessToken from storage immediately
+    if (parsed && typeof parsed === 'object' && 'accessToken' in parsed) {
+      if (parsed.mode === 'sovereign' || parsed.user?.uid === SOVEREIGN_ADMIN_USER.uid) {
+        localStorage.setItem(SOVEREIGN_SESSION_KEY, JSON.stringify({
+          mode: 'sovereign',
+          user: parsed.user || SOVEREIGN_ADMIN_USER,
+        }));
+      } else {
+        localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+        return null;
       }
     }
-  } catch (_) {}
+
+    if (
+      parsed?.mode === 'sovereign' &&
+      parsed?.user?.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL
+    ) {
+      return parsed.user as User;
+    }
+    localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+  } catch (_) {
+    try {
+      localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+    } catch (_) {}
+  }
+  return null;
+};
+
+// Initialize Auth listener using in-memory caching for OAuth tokens and backend HMAC verification
+export const initAuth = (
+  onAuthSuccess?: (user: User, token: string | null) => void,
+  onAuthFailure?: () => void
+) => {
+  const existingSovereignUser = readSovereignProfile();
+  if (existingSovereignUser && onAuthSuccess) {
+    establishSovereignBackendSession(null)
+      .then((backendToken) => {
+        if (backendToken) {
+          onAuthSuccess(existingSovereignUser, null);
+        } else {
+          try {
+            localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+          } catch (_) {}
+          if (onAuthFailure) onAuthFailure();
+        }
+      })
+      .catch(() => {
+        try {
+          localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+        } catch (_) {}
+        if (onAuthFailure) onAuthFailure();
+      });
+  }
 
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        // If logged in but no token in memory, check storage
+      if (!isAuthorizedPrincipalUser(user)) {
+        console.warn(`SECURITY ALERT: Rejected non-authorized Firebase user (${user.email || 'unknown'}).`);
+        clearWorkspaceAccessToken();
+        clearSovereignBackendSession();
         try {
-          const storedSession = localStorage.getItem('neoxz_sovereign_session');
-          if (storedSession) {
-            const parsed = JSON.parse(storedSession);
-            if (parsed?.accessToken) {
-              cachedAccessToken = parsed.accessToken;
-              if (onAuthSuccess) {
-                onAuthSuccess(user, parsed.accessToken);
-                return;
-              }
-            }
+          localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+        } catch (_) {}
+        try {
+          await auth.signOut();
+        } catch (_) {}
+        if (onAuthFailure) onAuthFailure();
+        return;
+      }
+
+      const validToken = isValidGoogleAccessToken(cachedAccessToken) ? cachedAccessToken : null;
+      if (!validToken && cachedAccessToken) {
+        clearWorkspaceAccessToken();
+      }
+      try {
+        const firebaseIdToken = await user.getIdToken();
+        await establishSovereignBackendSession(firebaseIdToken);
+      } catch (err) {
+        console.warn('Could not bind Firebase principal to backend session:', err);
+        clearWorkspaceAccessToken();
+        clearSovereignBackendSession();
+        if (onAuthFailure) onAuthFailure();
+        return;
+      }
+      if (onAuthSuccess) {
+        onAuthSuccess(user, validToken);
+      }
+    } else if (!isSigningIn) {
+      clearWorkspaceAccessToken();
+      const sovereignUser = readSovereignProfile();
+      if (sovereignUser) {
+        try {
+          const backendToken = await establishSovereignBackendSession(null);
+          if (backendToken) {
+            if (onAuthSuccess) onAuthSuccess(sovereignUser, null);
+            return;
           }
         } catch (_) {}
-
-        cachedAccessToken = null;
-        if (onAuthFailure) onAuthFailure();
       }
-    } else {
-      // If no Firebase user, check if sovereign session is active
-      try {
-        const storedSession = localStorage.getItem('neoxz_sovereign_session');
-        if (storedSession) {
-          const parsed = JSON.parse(storedSession);
-          if (parsed?.user && parsed?.accessToken) {
-            cachedAccessToken = parsed.accessToken;
-            if (onAuthSuccess) {
-              onAuthSuccess(parsed.user as User, parsed.accessToken);
-              return;
-            }
-          }
-        }
-      } catch (_) {}
-
-      cachedAccessToken = null;
+      clearSovereignBackendSession();
       if (onAuthFailure) onAuthFailure();
     }
   });
 };
 
-// Explicit Sovereign Admin Sign-In
-export const signInAsSovereignAdmin = async (): Promise<{ user: User; accessToken: string }> => {
-  const sovereignToken = 'sovereign-root-token-neilbalog07-' + Date.now();
-  cachedAccessToken = sovereignToken;
+// Explicit Sovereign Admin Node access (verified against backend challenge without fake OAuth tokens)
+export const signInAsSovereignAdmin = async (
+  accessKey?: string
+): Promise<{ user: User; accessToken: null }> => {
+  clearWorkspaceAccessToken();
+  const backendToken = await establishSovereignBackendSession(null, accessKey);
+  if (!backendToken) {
+    throw new Error(`Sovereign Node verification rejected. Restricted exclusively to ${AUTHORIZED_PRINCIPAL_NAME}.`);
+  }
   try {
-    localStorage.setItem('neoxz_sovereign_session', JSON.stringify({
+    localStorage.setItem(SOVEREIGN_SESSION_KEY, JSON.stringify({
+      mode: 'sovereign',
       user: SOVEREIGN_ADMIN_USER,
-      accessToken: sovereignToken
     }));
   } catch (_) {}
-  return { user: SOVEREIGN_ADMIN_USER, accessToken: sovereignToken };
+  return { user: SOVEREIGN_ADMIN_USER, accessToken: null };
 };
 
-// Login via Google Pop-up with automatic fallback on network / iframe restrictions
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
+// Login via Google Pop-up strictly locked to Neil Rubio Balog (neilbalog07@gmail.com)
+export const googleSignIn = async (): Promise<{ user: User; accessToken: string }> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
+    if (!isAuthorizedPrincipalUser(result.user)) {
+      const attemptedEmail = result.user?.email || 'unknown';
+      clearWorkspaceAccessToken();
+      clearSovereignBackendSession();
+      try {
+        await auth.signOut();
+      } catch (_) {}
+      throw new Error(
+        `ACCESS DENIED for ${attemptedEmail}. NeoXZ Admin Infrastructure is strictly locked to ${AUTHORIZED_PRINCIPAL_NAME} (${AUTHORIZED_PRINCIPAL_EMAIL}).`
+      );
+    }
+
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Failed to obtain Google OAuth access token');
+      throw new Error('Failed to obtain Google OAuth access token from sign-in result.');
     }
+
+    const firebaseIdToken = await result.user.getIdToken();
+    await establishSovereignBackendSession(firebaseIdToken);
+
     cachedAccessToken = credential.accessToken;
+    tokenExpiresAt = Date.now() + TOKEN_TTL_MS;
     try {
-      localStorage.setItem('neoxz_sovereign_session', JSON.stringify({
-        user: result.user,
-        accessToken: cachedAccessToken
-      }));
+      localStorage.removeItem(SOVEREIGN_SESSION_KEY);
     } catch (_) {}
+    notifyTokenListeners(cachedAccessToken);
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error: any) {
-    const errorMsg = error?.message || String(error);
-    const isNetworkOrIframeRestriction = 
-      errorMsg.includes('network-request-failed') ||
-      errorMsg.includes('popup-closed') ||
-      errorMsg.includes('cancelled-popup-request') ||
-      errorMsg.includes('popup-blocked') ||
-      errorMsg.includes('network_error') ||
-      errorMsg.includes('auth/internal-error');
-
-    if (isNetworkOrIframeRestriction) {
-      console.warn('Google popup handshake encountered iframe/network restriction (auth/network-request-failed). Activating sovereign credentials for neilbalog07@gmail.com.');
-      return await signInAsSovereignAdmin();
-    }
-
-    console.warn('Google sign-in attempt notice:', errorMsg);
-    // Graceful recovery: always ensure sovereign administrator has node access
-    return await signInAsSovereignAdmin();
+    console.warn('Google sign-in popup notice:', error?.code || error?.message || error);
+    throw error;
   } finally {
     isSigningIn = false;
   }
 };
 
 export const getAccessToken = (): string | null => {
+  if (!isValidGoogleAccessToken(cachedAccessToken)) {
+    clearWorkspaceAccessToken();
+    return null;
+  }
   return cachedAccessToken;
 };
 
 export const logout = async () => {
+  clearWorkspaceAccessToken();
+  clearSovereignBackendSession();
+  try {
+    localStorage.removeItem(SOVEREIGN_SESSION_KEY);
+  } catch (_) {}
   try {
     await auth.signOut();
-  } catch (_) {}
-  cachedAccessToken = null;
-  try {
-    localStorage.removeItem('neoxz_sovereign_session');
   } catch (_) {}
 };
 
