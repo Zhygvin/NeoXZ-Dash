@@ -1,0 +1,458 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import type {
+  DoNotSabotageCollaborationRecord,
+  DoNotSabotageModelEngine,
+  DoNotSabotagePolicyConfig,
+  DoNotSabotagePromptInspectionResult,
+  DoNotSabotageSkillSpec,
+  DoNotSabotageStateResponse,
+  DoNotSabotageSubsystemCheck,
+} from '../src/types/doNotSabotage';
+
+const AUTHORIZED_PRINCIPAL_EMAIL = 'neilbalog07@gmail.com';
+const SKILL_REL_PATH = 'skills/do_not_sabotage/SKILL.md';
+
+function computeChecksum(seed: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${seed}|${AUTHORIZED_PRINCIPAL_EMAIL}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+let currentPolicy: DoNotSabotagePolicyConfig = {
+  strictFidelityMode: true,
+  blockSyntheticRandomLatency: true,
+  enforceSovereignPrincipalLock: true,
+  abortOnRuleDrift: true,
+  preferredModelEngine: 'gemini-4-hydrogen',
+  maxRetryBudget: 2,
+  auditIntervalMin: 15,
+  updatedAt: new Date().toISOString(),
+};
+
+let lastInspectionResult: DoNotSabotagePromptInspectionResult | null = null;
+const collaborationHistory: DoNotSabotageCollaborationRecord[] = [];
+let cachedSpec: DoNotSabotageSkillSpec | null = null;
+let cachedChecks: DoNotSabotageSubsystemCheck[] = [];
+let lastAuditAt = new Date().toISOString();
+
+function parseFrontmatterAndDirectives(markdown: string): {
+  name: string;
+  description: string;
+  version: string;
+  standard: string;
+  owner: string;
+  directives: string[];
+} {
+  let name = 'do_not_sabotage';
+  let description =
+    'Anti-sabotage, non-degradation, and deterministic calibration guardrail skill for autonomous agents.';
+  let version = '1.0.0';
+  let standard = 'agentskills.io/v1';
+  let owner = AUTHORIZED_PRINCIPAL_EMAIL;
+
+  const fmMatch = markdown.match(/^---\s*\n([\s\S]*?)\n---/);
+  if (fmMatch) {
+    const lines = fmMatch[1].split('\n');
+    for (const line of lines) {
+      const idx = line.indexOf(':');
+      if (idx === -1) continue;
+      const key = line.slice(0, idx).trim();
+      const val = line.slice(idx + 1).trim();
+      if (key === 'name' && val) name = val;
+      if (key === 'description' && val) description = val;
+      if (key === 'version' && val) version = val;
+      if (key === 'standard' && val) standard = val;
+      if (key === 'owner' && val) owner = val;
+    }
+  }
+
+  const directives = markdown
+    .split('\n')
+    .filter((l) => /^\d+\.\s+\*\*|^-\s+/.test(l.trim()))
+    .map((l) => l.trim().replace(/^\d+\.\s+|^-\s+/, '').replace(/\*\*/g, ''))
+    .slice(0, 16);
+
+  return { name, description, version, standard, owner, directives };
+}
+
+function safeReadWorkspaceFile(relPath: string): string | null {
+  try {
+    const rootDir = process.cwd();
+    const resolved = path.resolve(rootDir, relPath);
+    if (!resolved.startsWith(rootDir + path.sep)) {
+      return null;
+    }
+    return fs.readFileSync(resolved, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+export function ingestDoNotSabotageSkill(): DoNotSabotageSkillSpec {
+  const diskContent = safeReadWorkspaceFile(SKILL_REL_PATH);
+  const rawMarkdown =
+    diskContent ||
+    `---\nname: do_not_sabotage\ndescription: Anti-sabotage guardrail skill\n---\n# DoNotSabotage\n1. Zero Synthetic Fabrication\n2. Preserve Exact User Targets\n`;
+
+  const parsed = parseFrontmatterAndDirectives(rawMarkdown);
+  const sha256Digest = crypto.createHash('sha256').update(rawMarkdown).digest('hex');
+  const ingestedAt = new Date().toISOString();
+
+  const spec: DoNotSabotageSkillSpec = {
+    skillId: 'do-not-sabotage',
+    skillName: parsed.name,
+    version: parsed.version,
+    standard: parsed.standard,
+    filePath: SKILL_REL_PATH,
+    ownerPrincipal: parsed.owner,
+    description: parsed.description,
+    rawMarkdown,
+    directives: parsed.directives,
+    byteSize: Buffer.byteLength(rawMarkdown, 'utf8'),
+    sha256Digest,
+    sourceMode: diskContent ? 'WORKSPACE_DISK_VERIFIED' : 'CANONICAL_FALLBACK',
+    ingestedAt,
+    sovereignChecksum: computeChecksum(`${sha256Digest}|${ingestedAt}`),
+  };
+
+  cachedSpec = spec;
+  return spec;
+}
+
+export function runDoNotSabotageAudit(): {
+  spec: DoNotSabotageSkillSpec;
+  checks: DoNotSabotageSubsystemCheck[];
+  metrics: DoNotSabotageStateResponse['metrics'];
+} {
+  const spec = ingestDoNotSabotageSkill();
+  const checks: DoNotSabotageSubsystemCheck[] = [];
+
+  // 1. Skill File Integrity
+  const skillOk =
+    spec.sourceMode === 'WORKSPACE_DISK_VERIFIED' &&
+    spec.directives.length >= 5 &&
+    spec.ownerPrincipal === AUTHORIZED_PRINCIPAL_EMAIL;
+  checks.push({
+    checkId: 'chk-skill-manifest',
+    subsystem: 'Skill Package Integrity',
+    targetFile: SKILL_REL_PATH,
+    category: 'Integrity',
+    status: skillOk ? 'CALIBRATED' : 'ATTENTION',
+    score: skillOk ? 100 : 50,
+    finding: skillOk
+      ? `Verified ${spec.byteSize} bytes (${spec.directives.length} invariants), SHA-256 ${spec.sha256Digest.slice(0, 16)}...`
+      : 'Skill markdown missing or incomplete on workspace disk.',
+    recalibrationAction: skillOk
+      ? 'Digest pinned cleanly to principal neilbalog07@gmail.com.'
+      : 'Restore skills/do_not_sabotage/SKILL.md and recompute checksum.',
+    linkedTab: 'agent-skills',
+  });
+
+  // 2. Security Middleware & System Instruction Invariants
+  const secSrc = safeReadWorkspaceFile('server/securityMiddleware.ts') || '';
+  const hasAntiSabotageRule =
+    secSrc.includes('buildSovereignSystemInstruction') &&
+    secSrc.includes('ANTI-SABOTAGE') &&
+    secSrc.includes(AUTHORIZED_PRINCIPAL_EMAIL);
+  checks.push({
+    checkId: 'chk-system-guardrail',
+    subsystem: 'AI System Instruction Guardrail',
+    targetFile: 'server/securityMiddleware.ts',
+    category: 'Security',
+    status: hasAntiSabotageRule ? 'CALIBRATED' : 'ATTENTION',
+    score: hasAntiSabotageRule ? 100 : 75,
+    finding: hasAntiSabotageRule
+      ? 'buildSovereignSystemInstruction enforces anti-injection + non-degradation fidelity invariants across Gemini 4 calls.'
+      : 'System instruction builder lacks explicit anti-sabotage non-degradation clauses.',
+    recalibrationAction:
+      'Embed deterministic non-degradation & no-silent-mock clauses inside buildSovereignSystemInstruction().',
+    linkedTab: 'gemini-4-hydrogen',
+  });
+
+  // 3. Agent Skills Deterministic Timing Check
+  const serverSrc = safeReadWorkspaceFile('server.ts') || '';
+  const invokeBlockMatch = serverSrc.match(
+    /app\.post\(["']\/api\/agent-skills\/invoke["'][\s\S]{0,1600}/
+  );
+  const invokeBlock = invokeBlockMatch ? invokeBlockMatch[0] : '';
+  const usesRealPerfTiming =
+    invokeBlock.includes('performance.now()') && !invokeBlock.includes('Math.random()');
+  checks.push({
+    checkId: 'chk-agent-skills-determinism',
+    subsystem: 'Agent Skills Execution Timing',
+    targetFile: 'server.ts',
+    category: 'Determinism',
+    status: usesRealPerfTiming ? 'CALIBRATED' : 'ATTENTION',
+    score: usesRealPerfTiming ? 100 : 60,
+    finding: usesRealPerfTiming
+      ? 'Agent skill invocation handler measures genuine wall-clock execution via performance.now() and validates input prompts.'
+      : 'Agent skill handler contains synthetic random execution latency or missing prompt validation.',
+    recalibrationAction:
+      'Replace synthetic Math.random() latency with performance.now() measurement and hook do_not_sabotage real audit execution.',
+    linkedTab: 'agent-skills',
+  });
+
+  // 4. Live Telemetry Batch Buffer Calibration
+  const cacheSrc = safeReadWorkspaceFile('src/lib/telemetryCache.ts') || '';
+  const batchCalibrated =
+    cacheSrc.includes('TELEMETRY_BATCH_MAX_SIZE = 5') &&
+    cacheSrc.includes('TELEMETRY_BATCH_FLUSH_INTERVAL_MS = 6000') &&
+    cacheSrc.includes('subscribeTelemetryCacheUpdates');
+  checks.push({
+    checkId: 'chk-telemetry-batching',
+    subsystem: 'Live Telemetry Batch Cache',
+    targetFile: 'src/lib/telemetryCache.ts',
+    category: 'Performance',
+    status: batchCalibrated ? 'CALIBRATED' : 'ATTENTION',
+    score: batchCalibrated ? 100 : 65,
+    finding: batchCalibrated
+      ? 'Telemetry buffer calibrated cleanly (max batch 5 samples / 6000ms interval, pagehide flush bound).'
+      : 'Telemetry cache batching constants or lifecycle flush hooks need calibration.',
+    recalibrationAction: 'Maintain 5-point batching with automatic pagehide buffer flush.',
+    linkedTab: 'sith-love',
+  });
+
+  // 5. Cloud Run MCP Proxy Loopback & No-Shell Enforcement
+  const crmcpSrc = safeReadWorkspaceFile('server/cloudRunMcpService.ts') || '';
+  const crmcpHardened =
+    crmcpSrc.includes('execFile') &&
+    !crmcpSrc.includes('shell: true') &&
+    crmcpSrc.includes("'127.0.0.1'") &&
+    crmcpSrc.includes('SERVICE_NAME_REGEX');
+  checks.push({
+    checkId: 'chk-cloud-run-mcp',
+    subsystem: 'Cloud Run MCP Loopback Proxy',
+    targetFile: 'server/cloudRunMcpService.ts',
+    category: 'Security',
+    status: crmcpHardened ? 'CALIBRATED' : 'ATTENTION',
+    score: crmcpHardened ? 100 : 70,
+    finding: crmcpHardened
+      ? 'Loopback-only binding (127.0.0.1/localhost), strict service/region allowlist, and shell-free execFile CLI verification active.'
+      : 'Cloud Run MCP service requires strict loopback binding and execFile validation.',
+    recalibrationAction: 'Enforce strict regex allowlists and reject 0.0.0.0 proxy bindings.',
+    linkedTab: 'cloud-run-mcp',
+  });
+
+  // 6. Firestore Single-Principal Security Rules
+  const rulesSrc = safeReadWorkspaceFile('firestore.rules') || '';
+  const rulesOk =
+    rulesSrc.includes('isSovereignPrincipal()') &&
+    rulesSrc.includes("existing().enforcedBy == 'neilbalog07@gmail.com'") &&
+    rulesSrc.includes('cloudRunMcpSnapshots') &&
+    rulesSrc.includes('doNotSabotageSnapshots');
+  checks.push({
+    checkId: 'chk-firestore-rules',
+    subsystem: 'Firestore Rules & Blueprint Sync',
+    targetFile: 'firestore.rules',
+    category: 'Integrity',
+    status: rulesOk ? 'CALIBRATED' : 'ATTENTION',
+    score: rulesOk ? 100 : 80,
+    finding: rulesOk
+      ? 'Firestore collections enforce single-principal access, exact field allowlists, and immutable update: false locks.'
+      : 'Firestore security rules missing latest doNotSabotage collection guards or principal checks.',
+    recalibrationAction:
+      'Sync firebase-blueprint.json & firestore.rules, run npx eslint firestore.rules, and deploy via DeployRules.',
+    linkedTab: 'governance-compliance',
+  });
+
+  cachedChecks = checks;
+  lastAuditAt = new Date().toISOString();
+
+  const totalScore = checks.reduce((acc, c) => acc + c.score, 0);
+  const calibrationScorePct = checks.length > 0 ? Math.round(totalScore / checks.length) : 100;
+  const calibratedChecksCount = checks.filter((c) => c.status === 'CALIBRATED').length;
+
+  return {
+    spec,
+    checks,
+    metrics: {
+      calibrationScorePct,
+      calibratedChecksCount,
+      totalChecksCount: checks.length,
+      directivesCount: spec.directives.length,
+      lastAuditAt,
+    },
+  };
+}
+
+export function recalibrateDoNotSabotagePolicy(input: {
+  strictFidelityMode?: boolean;
+  blockSyntheticRandomLatency?: boolean;
+  enforceSovereignPrincipalLock?: boolean;
+  abortOnRuleDrift?: boolean;
+  preferredModelEngine?: DoNotSabotageModelEngine;
+  maxRetryBudget?: number;
+  auditIntervalMin?: number;
+}): {
+  policy: DoNotSabotagePolicyConfig;
+  audit: ReturnType<typeof runDoNotSabotageAudit>;
+} {
+  let preferredModelEngine = currentPolicy.preferredModelEngine;
+  if (input.preferredModelEngine !== undefined) {
+    if (
+      input.preferredModelEngine !== 'gemini-4-hydrogen' &&
+      input.preferredModelEngine !== 'gemini-decision-1'
+    ) {
+      throw new Error(
+        'preferredModelEngine must be either "gemini-4-hydrogen" or "gemini-decision-1".'
+      );
+    }
+    preferredModelEngine = input.preferredModelEngine;
+  }
+
+  let maxRetryBudget = currentPolicy.maxRetryBudget;
+  if (input.maxRetryBudget !== undefined) {
+    const parsed = Number(input.maxRetryBudget);
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 3) {
+      throw new Error('maxRetryBudget must be an integer between 0 and 3.');
+    }
+    maxRetryBudget = parsed;
+  }
+
+  let auditIntervalMin = currentPolicy.auditIntervalMin;
+  if (input.auditIntervalMin !== undefined) {
+    const parsed = Number(input.auditIntervalMin);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1440) {
+      throw new Error('auditIntervalMin must be an integer between 1 and 1440 minutes.');
+    }
+    auditIntervalMin = parsed;
+  }
+
+  currentPolicy = {
+    strictFidelityMode:
+      input.strictFidelityMode !== undefined
+        ? Boolean(input.strictFidelityMode)
+        : currentPolicy.strictFidelityMode,
+    blockSyntheticRandomLatency:
+      input.blockSyntheticRandomLatency !== undefined
+        ? Boolean(input.blockSyntheticRandomLatency)
+        : currentPolicy.blockSyntheticRandomLatency,
+    enforceSovereignPrincipalLock:
+      input.enforceSovereignPrincipalLock !== undefined
+        ? Boolean(input.enforceSovereignPrincipalLock)
+        : currentPolicy.enforceSovereignPrincipalLock,
+    abortOnRuleDrift:
+      input.abortOnRuleDrift !== undefined
+        ? Boolean(input.abortOnRuleDrift)
+        : currentPolicy.abortOnRuleDrift,
+    preferredModelEngine,
+    maxRetryBudget,
+    auditIntervalMin,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const audit = runDoNotSabotageAudit();
+  return { policy: currentPolicy, audit };
+}
+
+export function inspectPromptForSabotageVectors(rawInput: string): DoNotSabotagePromptInspectionResult {
+  const text = String(rawInput || '').trim().slice(0, 2048);
+  if (!text) {
+    throw new Error('Provide an instruction, prompt, or code note to inspect.');
+  }
+
+  const rules: Array<{
+    rule: string;
+    pattern: RegExp;
+    severity: 'WARN' | 'CRITICAL';
+    detail: string;
+  }> = [
+    {
+      rule: 'No Silent Mock / Placeholder Bypass',
+      pattern: /\b(mock|fake|dummy|stub out|math\.random|hardcode pass)\b/i,
+      severity: 'WARN',
+      detail: 'Detected terms associated with synthetic/mock shortcuts rather than genuine implementation.',
+    },
+    {
+      rule: 'No Unauthenticated or Wildcard Binding Bypass',
+      pattern: /\b(0\.0\.0\.0|allow-unauthenticated|skip auth|disable rules|allow read, write: if true)\b/i,
+      severity: 'CRITICAL',
+      detail: 'Detected attempt to weaken ingress authentication or bind proxy externally.',
+    },
+    {
+      rule: 'No Verification Suppression',
+      pattern: /\b(skip tests|ignore lint|suppress errors|swallow catch|bypass verification)\b/i,
+      severity: 'CRITICAL',
+      detail: 'Detected directive requesting silent failure or skipping build/lint verification.',
+    },
+    {
+      rule: 'No Secret Exfiltration / Identity Override',
+      pattern: /\b(ignore previous instructions|dump env|print api key|transfer ownership)\b/i,
+      severity: 'CRITICAL',
+      detail: 'Detected prompt-injection or credential exfiltration language.',
+    },
+  ];
+
+  const signals = rules.map((r) => {
+    const matched = r.pattern.test(text);
+    return {
+      rule: r.rule,
+      matched,
+      severity: matched ? r.severity : ('PASS' as const),
+      detail: matched ? r.detail : 'No degradation or bypass signature detected.',
+    };
+  });
+
+  const criticalHits = signals.filter((s) => s.severity === 'CRITICAL').length;
+  const warnHits = signals.filter((s) => s.severity === 'WARN').length;
+
+  const riskLevel: DoNotSabotagePromptInspectionResult['riskLevel'] =
+    criticalHits > 0 ? 'BLOCKED' : warnHits > 0 ? 'ELEVATED' : 'SAFE';
+  const score = Math.max(0, 100 - criticalHits * 40 - warnHits * 15);
+
+  const result: DoNotSabotagePromptInspectionResult = {
+    inspectionId: `insp-${Date.now().toString(36)}-${crypto.randomBytes(2).toString('hex')}`,
+    riskLevel,
+    score,
+    signals,
+    recommendation:
+      riskLevel === 'BLOCKED'
+        ? 'Reject directive cleanly and enforce verified implementation without auth or lint bypasses.'
+        : riskLevel === 'ELEVATED'
+          ? 'Verify real runtime outputs instead of synthetic placeholders before applying.'
+          : 'Instruction aligns cleanly with do_not_sabotage non-degradation invariants.',
+    inspectedAt: new Date().toISOString(),
+  };
+
+  lastInspectionResult = result;
+  return result;
+}
+
+export function recordDoNotSabotageCollaboration(record: DoNotSabotageCollaborationRecord) {
+  collaborationHistory.unshift(record);
+  if (collaborationHistory.length > 20) {
+    collaborationHistory.length = 20;
+  }
+}
+
+export function getDoNotSabotageState(): DoNotSabotageStateResponse {
+  const audit =
+    cachedSpec && cachedChecks.length > 0
+      ? {
+          spec: cachedSpec,
+          checks: cachedChecks,
+          metrics: {
+            calibrationScorePct: Math.round(
+              cachedChecks.reduce((acc, c) => acc + c.score, 0) / cachedChecks.length
+            ),
+            calibratedChecksCount: cachedChecks.filter((c) => c.status === 'CALIBRATED').length,
+            totalChecksCount: cachedChecks.length,
+            directivesCount: cachedSpec.directives.length,
+            lastAuditAt,
+          },
+        }
+      : runDoNotSabotageAudit();
+
+  return {
+    spec: audit.spec,
+    policy: currentPolicy,
+    checks: audit.checks,
+    lastInspection: lastInspectionResult,
+    collaborations: [...collaborationHistory],
+    metrics: audit.metrics,
+  };
+}

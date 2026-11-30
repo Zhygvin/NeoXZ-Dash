@@ -38,7 +38,7 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedAccessType, setSelectedAccessType] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeView, setActiveView] = useState<'matrix' | 'simulator' | 'bindings' | 'export'>('matrix');
+  const [activeView, setActiveView] = useState<'matrix' | 'simulator' | 'bindings' | 'export' | 'python-sdk'>('matrix');
   
   // Simulation State
   const [simulationPermission, setSimulationPermission] = useState<string>('aiplatform.endpoints.predict');
@@ -52,10 +52,67 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [exportData, setExportData] = useState<{ gcloudCli: string; terraformCode: string; jsonBinding: any } | null>(null);
 
+  // Python SDK (google-cloud-aiplatform) State
+  const [sdkStatus, setSdkStatus] = useState<{
+    installed: boolean;
+    venvActive?: boolean;
+    pipBin?: string;
+    pythonBin?: string;
+    pythonVersion?: string;
+    aiplatformVersion?: string | null;
+    packages?: Record<string, string | null>;
+    checkedAt?: string;
+    stdout?: string;
+    durationMs?: number;
+    initConfig?: {
+      project: string;
+      location: string;
+      experiment: string;
+      staging_bucket: string;
+      credentialsMode: 'default' | 'anonymous';
+      encryption_spec_key_name: string;
+      service_account: string;
+    };
+    lastInitRun?: {
+      project?: string | null;
+      location?: string | null;
+      experimentName?: string | null;
+      stagingBucket?: string | null;
+      encryptionSpecKeyName?: string | null;
+      serviceAccount?: string | null;
+      credentialsType?: string;
+      vertexaiVersion?: string | null;
+      durationMs?: number;
+      executedAt?: string;
+    } | null;
+  } | null>(null);
+  const [sdkLoading, setSdkLoading] = useState<boolean>(false);
+  const [sdkUpgrading, setSdkUpgrading] = useState<boolean>(false);
+  const [sdkError, setSdkError] = useState<string | null>(null);
+
+  // Vertex AI init_sample() Form State
+  const [initProject, setInitProject] = useState<string>('neoxz-core-alpha-v16-pro');
+  const [initLocation, setInitLocation] = useState<string>('asia-southeast1');
+  const [initExperiment, setInitExperiment] = useState<string>('');
+  const [initStagingBucket, setInitStagingBucket] = useState<string>('');
+  const [initCredentialsMode, setInitCredentialsMode] = useState<'default' | 'anonymous'>('default');
+  const [initEncryptionKeyName, setInitEncryptionKeyName] = useState<string>('');
+  const [initServiceAccount, setInitServiceAccount] = useState<string>('');
+  const [initRunning, setInitRunning] = useState<boolean>(false);
+  const [initError, setInitError] = useState<string | null>(null);
+
+  const authHeaders = useMemo<Record<string, string>>(() => {
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }, [token]);
+
   // Fetch live role state
   const fetchRoleData = async () => {
     try {
-      const res = await fetch('/api/iam/vertex-user');
+      const res = await fetch('/api/iam/vertex-user', { headers: authHeaders });
       if (res.ok) {
         const json = await res.json();
         if (json.role) {
@@ -69,7 +126,7 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
 
   const fetchExportData = async () => {
     try {
-      const res = await fetch('/api/iam/vertex-user/export');
+      const res = await fetch('/api/iam/vertex-user/export', { headers: authHeaders });
       if (res.ok) {
         const json = await res.json();
         setExportData(json.exports);
@@ -79,9 +136,148 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
     }
   };
 
+  const fetchSdkStatus = async () => {
+    setSdkLoading(true);
+    setSdkError(null);
+    try {
+      const res = await fetch('/api/iam/vertex-sdk/status', { headers: authHeaders });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setSdkStatus(json);
+        if (json.initConfig) {
+          setInitProject(json.initConfig.project ?? '');
+          setInitLocation(json.initConfig.location ?? '');
+          setInitExperiment(json.initConfig.experiment ?? '');
+          setInitStagingBucket(json.initConfig.staging_bucket ?? '');
+          setInitCredentialsMode(json.initConfig.credentialsMode === 'anonymous' ? 'anonymous' : 'default');
+          setInitEncryptionKeyName(json.initConfig.encryption_spec_key_name ?? '');
+          setInitServiceAccount(json.initConfig.service_account ?? '');
+        }
+      } else {
+        setSdkError(json.error || 'Failed to inspect Python SDK runtime.');
+      }
+    } catch (e: any) {
+      setSdkError(e?.message || 'Unable to query Python SDK runtime.');
+    } finally {
+      setSdkLoading(false);
+    }
+  };
+
+  const handleUpgradeSdk = async () => {
+    setSdkUpgrading(true);
+    setSdkError(null);
+    try {
+      const res = await fetch('/api/iam/vertex-sdk/upgrade', {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setSdkStatus(json);
+      } else {
+        setSdkError(json.error || 'pip install --upgrade google-cloud-aiplatform failed.');
+      }
+    } catch (e: any) {
+      setSdkError(e?.message || 'Network error while running pip upgrade.');
+    } finally {
+      setSdkUpgrading(false);
+    }
+  };
+
+  const handleRunInitSample = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setInitRunning(true);
+    setInitError(null);
+    try {
+      const res = await fetch('/api/iam/vertex-sdk/init', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          project: initProject.trim(),
+          location: initLocation.trim(),
+          experiment: initExperiment.trim(),
+          staging_bucket: initStagingBucket.trim(),
+          credentialsMode: initCredentialsMode,
+          encryption_spec_key_name: initEncryptionKeyName.trim(),
+          service_account: initServiceAccount.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setSdkStatus((prev) => ({
+          ...(prev || { installed: true }),
+          initConfig: json.initConfig,
+          lastInitRun: json.initialized,
+        }));
+      } else {
+        setInitError(json.error || 'vertexai.init() execution failed.');
+      }
+    } catch (err: any) {
+      setInitError(err?.message || 'Network error while executing vertexai.init().');
+    } finally {
+      setInitRunning(false);
+    }
+  };
+
+  const initSamplePythonCode = useMemo(() => {
+    const pyStr = (v: string) => (v.trim() ? JSON.stringify(v.trim()) : 'None');
+    const credsExpr =
+      initCredentialsMode === 'anonymous'
+        ? 'google.auth.credentials.AnonymousCredentials()'
+        : 'None';
+
+    return `from typing import Optional
+import google.auth.credentials
+
+
+def init_sample(
+    project: Optional[str] = None,
+    location: Optional[str] = None,
+    experiment: Optional[str] = None,
+    staging_bucket: Optional[str] = None,
+    credentials: Optional[google.auth.credentials.Credentials] = None,
+    encryption_spec_key_name: Optional[str] = None,
+    service_account: Optional[str] = None,
+):
+    import vertexai
+
+    vertexai.init(
+        project=project,
+        location=location,
+        experiment=experiment,
+        staging_bucket=staging_bucket,
+        credentials=credentials,
+        encryption_spec_key_name=encryption_spec_key_name,
+        service_account=service_account,
+    )
+
+
+init_sample(
+    project=${pyStr(initProject)},
+    location=${pyStr(initLocation)},
+    experiment=${pyStr(initExperiment)},
+    staging_bucket=${pyStr(initStagingBucket)},
+    credentials=${credsExpr},
+    encryption_spec_key_name=${pyStr(initEncryptionKeyName)},
+    service_account=${pyStr(initServiceAccount)},
+)`;
+  }, [
+    initProject,
+    initLocation,
+    initExperiment,
+    initStagingBucket,
+    initCredentialsMode,
+    initEncryptionKeyName,
+    initServiceAccount,
+  ]);
+
   useEffect(() => {
     fetchRoleData();
     fetchExportData();
+    fetchSdkStatus();
   }, []);
 
   const handleCopy = (text: string, label: string) => {
@@ -364,7 +560,7 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
 
           <button
             onClick={() => setActiveView('export')}
-            className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeView === 'export'
                 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                 : 'text-gray-400 hover:text-white hover:bg-white/5'
@@ -372,6 +568,20 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
           >
             <Code2 className="w-4 h-4 text-amber-400" />
             <span>GCLOUD & TERRAFORM EXPORT</span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('python-sdk')}
+            className={`px-4 py-2 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
+              activeView === 'python-sdk'
+                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                : 'text-gray-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Terminal className="w-4 h-4 text-cyan-400" />
+            <span>
+              PYTHON SDK{sdkStatus?.aiplatformVersion ? ` (v${sdkStatus.aiplatformVersion})` : ''}
+            </span>
           </button>
         </div>
 
@@ -806,6 +1016,301 @@ export const VertexIamTab: React.FC<VertexIamTabProps> = ({ token }) => {
             <pre className="p-4 bg-black/60 border border-white/10 rounded-lg text-xs font-mono text-purple-300 overflow-x-auto whitespace-pre-wrap leading-relaxed">
               {exportData?.jsonBinding ? JSON.stringify(exportData.jsonBinding, null, 2) : 'Loading json...'}
             </pre>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 5: GOOGLE-CLOUD-AIPLATFORM PYTHON SDK RUNTIME */}
+      {activeView === 'python-sdk' && (
+        <div className="space-y-6">
+          <div className="glass-panel border border-white/10 rounded-xl p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
+              <div>
+                <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                  <Terminal className="w-5 h-5 text-cyan-400" />
+                  Vertex AI Python SDK Runtime (google-cloud-aiplatform)
+                </h3>
+                <p className="text-xs text-gray-400 mt-1 font-mono">
+                  pip install --upgrade google-cloud-aiplatform · Python {sdkStatus?.pythonVersion || '3.11'} ·{' '}
+                  {sdkStatus?.installed ? `Installed v${sdkStatus.aiplatformVersion}` : 'Checking runtime'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={fetchSdkStatus}
+                  disabled={sdkLoading || sdkUpgrading}
+                  className="px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-200 border border-white/10 text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${sdkLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh Status</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUpgradeSdk}
+                  disabled={sdkUpgrading}
+                  className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${sdkUpgrading ? 'animate-spin' : ''}`} />
+                  <span>{sdkUpgrading ? 'Upgrading SDK...' : 'Run pip install --upgrade'}</span>
+                </button>
+              </div>
+            </div>
+
+            {sdkError && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-300 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{sdkError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
+              <div className="p-4 rounded-lg bg-black/30 border border-white/10 space-y-1">
+                <span className="text-gray-400">Package Version</span>
+                <div className="text-lg font-bold text-emerald-400 tabular-nums">
+                  {sdkStatus?.aiplatformVersion ? `v${sdkStatus.aiplatformVersion}` : sdkLoading ? 'Loading...' : 'Not Found'}
+                </div>
+                <span className="text-[11px] text-gray-500">google-cloud-aiplatform</span>
+              </div>
+
+              <div className="p-4 rounded-lg bg-black/30 border border-white/10 space-y-1">
+                <span className="text-gray-400">Python Runtime</span>
+                <div className="text-lg font-bold text-white tabular-nums">
+                  Python {sdkStatus?.pythonVersion || '—'}
+                </div>
+                <span className="text-[11px] text-gray-500 truncate block">{sdkStatus?.pythonBin || '/opt/vertex-ai-venv/bin/python'}</span>
+              </div>
+
+              <div className="p-4 rounded-lg bg-black/30 border border-white/10 space-y-1">
+                <span className="text-gray-400">Pip Executable</span>
+                <div className="text-sm font-semibold text-cyan-300 truncate">
+                  {sdkStatus?.pipBin || '/opt/vertex-ai-venv/bin/pip'}
+                </div>
+                <span className="text-[11px] text-gray-500">
+                  {sdkStatus?.checkedAt ? `Verified ${new Date(sdkStatus.checkedAt).toLocaleTimeString()}` : 'Ready'}
+                </span>
+              </div>
+            </div>
+
+            {sdkStatus?.packages && (
+              <div className="overflow-x-auto border border-white/10 rounded-lg">
+                <table className="w-full text-left text-xs font-mono">
+                  <thead className="bg-white/5 text-gray-400 border-b border-white/10">
+                    <tr>
+                      <th className="py-2.5 px-4">Package</th>
+                      <th className="py-2.5 px-4 text-right">Installed Version</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {Object.entries(sdkStatus.packages).map(([pkg, ver]) => (
+                      <tr key={pkg} className="hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4 text-white">{pkg}</td>
+                        <td className="py-2.5 px-4 text-right text-emerald-400 tabular-nums">
+                          {ver || 'Not installed'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {sdkStatus?.stdout && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-mono text-gray-400">
+                  <span>Last pip upgrade output ({sdkStatus.durationMs}ms)</span>
+                </div>
+                <pre className="p-4 bg-black/60 border border-white/10 rounded-lg text-xs font-mono text-emerald-300 overflow-x-auto max-h-56 overflow-y-auto whitespace-pre-wrap">
+                  {sdkStatus.stdout}
+                </pre>
+              </div>
+            )}
+          </div>
+
+          {/* Vertex AI SDK Initializer (init_sample) */}
+          <div className="glass-panel border border-white/10 rounded-xl p-6 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
+              <div>
+                <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                  <Code2 className="w-5 h-5 text-emerald-400" />
+                  Vertex AI SDK Initializer (init_sample)
+                </h3>
+                <p className="text-xs text-gray-400 mt-1 font-mono">
+                  Configure and execute vertexai.init(...) against the active google-cloud-aiplatform runtime
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleRunInitSample()}
+                disabled={initRunning || !sdkStatus?.installed}
+                className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-semibold text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                {initRunning ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                <span>{initRunning ? 'Initializing...' : 'Run vertexai.init()'}</span>
+              </button>
+            </div>
+
+            {initError && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-300 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{initError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleRunInitSample} className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+              <label className="space-y-1.5">
+                <span className="text-gray-400 block">project</span>
+                <input
+                  type="text"
+                  value={initProject}
+                  onChange={(e) => setInitProject(e.target.value)}
+                  placeholder="neoxz-core-alpha-v16-pro"
+                  className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-cyan-400"
+                />
+              </label>
+
+              <label className="space-y-1.5">
+                <span className="text-gray-400 block">location</span>
+                <input
+                  type="text"
+                  value={initLocation}
+                  onChange={(e) => setInitLocation(e.target.value)}
+                  placeholder="asia-southeast1"
+                  className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-cyan-400"
+                />
+              </label>
+
+              <label className="space-y-1.5">
+                <span className="text-gray-400 block">experiment (optional)</span>
+                <input
+                  type="text"
+                  value={initExperiment}
+                  onChange={(e) => setInitExperiment(e.target.value)}
+                  placeholder="sovereign-eval-run"
+                  className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-cyan-400"
+                />
+              </label>
+
+              <label className="space-y-1.5">
+                <span className="text-gray-400 block">staging_bucket (optional)</span>
+                <input
+                  type="text"
+                  value={initStagingBucket}
+                  onChange={(e) => setInitStagingBucket(e.target.value)}
+                  placeholder="gs://neoxz-staging-bucket"
+                  className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-cyan-400"
+                />
+              </label>
+
+              <label className="space-y-1.5">
+                <span className="text-gray-400 block">credentials</span>
+                <select
+                  value={initCredentialsMode}
+                  onChange={(e) =>
+                    setInitCredentialsMode(e.target.value === 'anonymous' ? 'anonymous' : 'default')
+                  }
+                  className="w-full px-3 py-2 rounded-lg bg-black/60 border border-white/15 text-white focus:outline-none focus:border-cyan-400"
+                >
+                  <option value="default">None (google.auth.default / ADC)</option>
+                  <option value="anonymous">google.auth.credentials.AnonymousCredentials()</option>
+                </select>
+              </label>
+
+              <label className="space-y-1.5">
+                <span className="text-gray-400 block">service_account (optional)</span>
+                <input
+                  type="text"
+                  value={initServiceAccount}
+                  onChange={(e) => setInitServiceAccount(e.target.value)}
+                  placeholder="vertex-runner@project.iam.gserviceaccount.com"
+                  className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-cyan-400"
+                />
+              </label>
+
+              <label className="space-y-1.5 md:col-span-2">
+                <span className="text-gray-400 block">encryption_spec_key_name (optional KMS key path)</span>
+                <input
+                  type="text"
+                  value={initEncryptionKeyName}
+                  onChange={(e) => setInitEncryptionKeyName(e.target.value)}
+                  placeholder="projects/my-project/locations/asia-southeast1/keyRings/my-ring/cryptoKeys/my-key"
+                  className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-white placeholder-gray-600 focus:outline-none focus:border-cyan-400"
+                />
+              </label>
+            </form>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+              {/* Live global_config Output */}
+              <div className="border border-white/10 rounded-lg overflow-hidden bg-black/30">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-white/5 border-b border-white/10 text-xs font-mono">
+                  <span className="text-white font-semibold flex items-center gap-2">
+                    <CheckCircle className={`w-3.5 h-3.5 ${sdkStatus?.lastInitRun ? 'text-emerald-400' : 'text-gray-500'}`} />
+                    Initialized global_config
+                  </span>
+                  <span className="text-gray-400 tabular-nums">
+                    {sdkStatus?.lastInitRun?.durationMs != null
+                      ? `${sdkStatus.lastInitRun.durationMs}ms`
+                      : 'Not executed yet'}
+                  </span>
+                </div>
+
+                <table className="w-full text-left text-xs font-mono">
+                  <tbody className="divide-y divide-white/5">
+                    {[
+                      ['project', sdkStatus?.lastInitRun?.project],
+                      ['location', sdkStatus?.lastInitRun?.location],
+                      ['experiment_name', sdkStatus?.lastInitRun?.experimentName],
+                      ['staging_bucket', sdkStatus?.lastInitRun?.stagingBucket],
+                      ['credentials', sdkStatus?.lastInitRun?.credentialsType],
+                      ['service_account', sdkStatus?.lastInitRun?.serviceAccount],
+                      ['encryption_spec_key_name', sdkStatus?.lastInitRun?.encryptionSpecKeyName],
+                      ['sdk_version', sdkStatus?.lastInitRun?.vertexaiVersion],
+                      [
+                        'executed_at',
+                        sdkStatus?.lastInitRun?.executedAt
+                          ? new Date(sdkStatus.lastInitRun.executedAt).toLocaleTimeString()
+                          : null,
+                      ],
+                    ].map(([label, val]) => (
+                      <tr key={String(label)} className="hover:bg-white/[0.02]">
+                        <td className="py-2 px-4 text-gray-400 whitespace-nowrap">{label}</td>
+                        <td className="py-2 px-4 text-right text-cyan-300 break-all tabular-nums">
+                          {val || 'None'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Copyable Python Snippet */}
+              <div className="border border-white/10 rounded-lg overflow-hidden bg-black/40 flex flex-col">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-white/5 border-b border-white/10 text-xs font-mono">
+                  <span className="text-white font-semibold">Python init_sample Snippet</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(initSamplePythonCode, 'init-sample')}
+                    className="text-xs font-mono text-gray-300 hover:text-white flex items-center gap-1.5 cursor-pointer bg-white/5 hover:bg-white/10 px-2.5 py-1 rounded whitespace-nowrap shrink-0"
+                  >
+                    {copiedText === 'init-sample' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedText === 'init-sample' ? 'Copied' : 'Copy Python'}</span>
+                  </button>
+                </div>
+                <pre className="p-4 text-xs font-mono text-emerald-300 overflow-x-auto whitespace-pre leading-relaxed flex-1">
+                  {initSamplePythonCode}
+                </pre>
+              </div>
+            </div>
           </div>
         </div>
       )}

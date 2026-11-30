@@ -11,7 +11,10 @@ import {
   Lightbulb, 
   ArrowRight, 
   Check, 
-  Send 
+  Send,
+  Wifi,
+  WifiOff,
+  RefreshCw
 } from 'lucide-react';
 import { NotificationCategory, AppNotification } from '../types/notifications';
 
@@ -23,6 +26,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNaviga
   const { 
     notifications, 
     unreadCount, 
+    wsStatus,
+    activeClients,
+    reconnectWebSocket,
     isCenterOpen, 
     setIsCenterOpen, 
     setIsPreferencesModalOpen,
@@ -111,12 +117,48 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNaviga
                     NOTIFICATIONS
                   </h3>
                   {unreadCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-mono font-bold">
+                    <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-mono font-bold">
                       {unreadCount} NEW
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-gray-400 font-mono">Real-time DSS Alerts & System Feeds</p>
+                <div className="flex items-center gap-2 text-[11px] font-mono mt-0.5">
+                  <span
+                    className={`inline-flex items-center gap-1 ${
+                      wsStatus === 'connected'
+                        ? 'text-emerald-400'
+                        : wsStatus === 'connecting' || wsStatus === 'reconnecting'
+                        ? 'text-amber-400'
+                        : 'text-gray-400'
+                    }`}
+                  >
+                    {wsStatus === 'connected' ? (
+                      <Wifi className="w-3 h-3" />
+                    ) : wsStatus === 'connecting' || wsStatus === 'reconnecting' ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <WifiOff className="w-3 h-3" />
+                    )}
+                    <span>
+                      {wsStatus === 'connected'
+                        ? `WS Live · ${Math.max(1, activeClients)} client${activeClients === 1 ? '' : 's'}`
+                        : wsStatus === 'reconnecting'
+                        ? 'WS Reconnecting'
+                        : wsStatus === 'connecting'
+                        ? 'WS Connecting'
+                        : 'WS Standby'}
+                    </span>
+                  </span>
+                  {wsStatus !== 'connected' && (
+                    <button
+                      type="button"
+                      onClick={reconnectWebSocket}
+                      className="text-cyan-400 hover:text-cyan-300 underline cursor-pointer"
+                    >
+                      Reconnect
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -260,7 +302,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNaviga
                               {config.label}
                             </span>
                             {!n.read && (
-                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                              <span className="text-[9px] font-mono text-emerald-400 uppercase tracking-wider font-semibold">
+                                Unread
+                              </span>
                             )}
                             <span className="text-[10px] text-gray-500 font-mono">
                               {getRelativeTime(n.timestamp)}

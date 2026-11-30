@@ -1,0 +1,20 @@
+{
+  "name": "android-cli-plugin",
+  "interface": {
+    "displayName": "Android CLI plugin"
+  },
+  "plugins": [
+    {
+      "name": "android-cli",
+      "source": {
+        "source": "local",
+        "path": "./.agents/plugins/android-cli"
+      },
+      "policy": {
+        "installation": "INSTALLED",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding"
+    }
+  ]
+}

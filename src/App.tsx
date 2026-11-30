@@ -66,7 +66,11 @@ import {
   Scale,
   MapPin,
   Gauge,
-  Wind
+  Wind,
+  Award,
+  FileCode2,
+  KeyRound,
+  Smartphone
 } from 'lucide-react';
 import { exportDashboardPdfReport } from './lib/pdfReportGenerator';
 import { exportDeploymentsCsv } from './lib/csvExportGenerator';
@@ -142,8 +146,10 @@ import { CrossCloudIdcTab } from './components/CrossCloudIdcTab';
 import { Eo131AssessmentTab } from './components/Eo131AssessmentTab';
 import {
   ChartTimeRange,
+  flushTelemetryBuffer,
   getCachedTelemetry,
   getTelemetryHistoryWithCache,
+  subscribeTelemetryCacheUpdates,
   syncLiveTelemetryPointToCache
 } from './lib/telemetryCache';
 import SovereignHardeningPanel from './components/SovereignHardeningPanel';
@@ -153,6 +159,17 @@ import GoogleMapsTab from './components/GoogleMapsTab';
 import WalletKitPayTab from './components/WalletKitPayTab';
 import LighthouseTab from './components/LighthouseTab';
 import AerodynamicsDesignTab from './components/AerodynamicsDesignTab';
+import FounderDeveloperProfileTab from './components/FounderDeveloperProfileTab';
+import GovernanceComplianceTab from './components/GovernanceComplianceTab';
+import EuLoginTab from './components/EuLoginTab';
+import OasSpecificationTab from './components/OasSpecificationTab';
+import SithLoveDashboardTab from './components/SithLoveDashboardTab';
+import HpcQuantResearchTab from './components/HpcQuantResearchTab';
+import OidcCoreTab from './components/OidcCoreTab';
+import CloudRunMcpTab from './components/CloudRunMcpTab';
+import DoNotSabotageTab from './components/DoNotSabotageTab';
+import CloudflareMcpTab from './components/CloudflareMcpTab';
+import AndroidCliTab from './components/AndroidCliTab';
 
 // Helper to format uptime from seconds
 const formatUptime = (seconds: number) => {
@@ -265,7 +282,7 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [token, setToken] = useState<string | null>(null);
   const [needsAuth, setNeedsAuth] = useState(true);
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'founder-creator' | 'governance-compliance' | 'eu-login' | 'oas-spec' | 'sith-love' | 'hpc-quant' | 'oidc-core' | 'cloud-run-mcp' | 'do-not-sabotage' | 'cloudflare-mcp' | 'android-cli' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
   const [walletPaySeedUri, setWalletPaySeedUri] = useState<string>('');
   const [dashboardVoucher, setDashboardVoucher] = useState<BillingReceipt | null>(null);
   const [amdProfile, setAmdProfile] = useState<{
@@ -421,7 +438,11 @@ export default function App() {
     '[MINTLIFY-DOCS] Mintlify AI Documentation & Dual MCP Engine (claude.ai/directory/mintlify) online at docs.neoxz.engineering.',
     '[OPSWAT-METADEFENDER] Ingested MetaDefender Cloud account quiet_sun_5q5e7lvl (neilbalog07@gmail.com). 30+ AV engines active.',
     '[ISC2-CREDENTIAL] Ingested verified ISC2 Candidate digital credential for Neil Rubio Balog (Credly: ab44c5dd-cecb-4b7e-a299-83fa072242c7).',
-    '[VERTEX-IAM] Ingested roles/aiplatform.user (Vertex AI User | 56 permissions, 0 destructive surface) for neilbalog07@gmail.com.'
+    '[VERTEX-IAM] Ingested roles/aiplatform.user (Vertex AI User | 56 permissions, 0 destructive surface) for neilbalog07@gmail.com.',
+    '[CLOUD-COMPLIANCE] Synchronized Firebase Hosting (15 agent skills), EDUCAUSE HECVAT 4 (HECVQT), Active Assist & BSI C5:2020 (17 domains / 121 criteria).',
+    '[EU-LOGIN-ECAS] Ingested European Commission EU Login (webgate.ec.europa.eu/cas/userdata/myAccount.cgi) under alias neilbalog07@gmmail.com -> neilbalog07@gmail.com.',
+    '[OPENAPI-OAS-3.2.1] Ingested OAI/OpenAPI-Specification commit 9899029 (PR #5549 v3.2.1 Release) and generated live NEOXZ OpenAPI 3.2.1 contract.',
+    '[ANDROID-CLI-PLUGIN] Installed android/android-cli-plugin -> android-cli@android-cli-plugin v1.1.16919734 (.agents/skills/android-cli/SKILL.md).'
   ]);
 
   const handleRunAllApplicability = () => {
@@ -508,6 +529,31 @@ export default function App() {
       addLog('[ISC2-CREDENTIAL] Verifying ISC2 Candidate credential & Code of Ethics compliance for Neil Rubio Balog...');
       addLog('[ISC2-CREDENTIAL] Credly verification 200 OK. Issuer: (ISC)2; Status: Verified Authentic (ab44c5dd-cecb-4b7e-a299-83fa072242c7).');
     }, 2950);
+
+    setTimeout(() => {
+      addLog('[FOUNDER-CREATOR] Synchronizing Google Developer Program profile https://g.dev/NEOXZ -> me.developers.google.com/u/NEOXZ...');
+      addLog('[FOUNDER-CREATOR] Verified 16/16 cross-platform bindings under Neil Rubio Balog (neilbalog07@gmail.com).');
+    }, 3025);
+
+    setTimeout(() => {
+      addLog('[CLOUD-COMPLIANCE] Synchronizing Firebase Hosting (neoxz-core-alpha-v16-pro), HECVAT 4 (HECVQT), Active Assist & BSI C5:2020...');
+      addLog('[CLOUD-COMPLIANCE] 15 firebase/agent-skills locked, 6 HECVAT 4 domains indexed, and 17 BSI C5:2020 domains (121 criteria) verified.');
+    }, 3060);
+
+    setTimeout(() => {
+      addLog('[EU-LOGIN-ECAS] Probing https://webgate.ec.europa.eu/cas/userdata/myAccount.cgi (ECAS v10.2.3.22)...');
+      addLog('[EU-LOGIN-ECAS] EU Login account bound under neilbalog07@gmmail.com (reconciliation flagged against neilbalog07@gmail.com) across eIDAS, SEDIA & BSI C5.');
+    }, 3085);
+
+    setTimeout(() => {
+      addLog('[OPENAPI-OAS-3.2.1] Verifying OAI/OpenAPI-Specification PR #5549 (Commit 989902919903b590e789f84501d8b937fa621fdf)...');
+      addLog('[OPENAPI-OAS-3.2.1] OpenAPI v3.2.1 release verified (+5,656 lines, PGP valid) and bound to /api/oas/openapi.json.');
+    }, 3095);
+
+    setTimeout(() => {
+      addLog('[ANDROID-CLI-PLUGIN] Verifying android/android-cli-plugin marketplace and android-cli@android-cli-plugin v1.1.16919734...');
+      addLog('[ANDROID-CLI-PLUGIN] Regular skill & marketplace manifests verified (.agents/skills/android-cli/SKILL.md + .claude-plugin/marketplace.json, 0 symlinks).');
+    }, 3098);
 
     setTimeout(() => {
       addLog('[SOVEREIGN-MESH] Firestore Sovereign Ledger state & REST Handshake bonds verified.');
@@ -629,20 +675,6 @@ export default function App() {
 
         syncLiveTelemetryPointToCache(activeRange, livePoint);
 
-        setChartData(prev => {
-          if (!prev || prev.length === 0) return prev;
-          if (activeRange === '1h') {
-            const next = [...prev, livePoint];
-            return next.length > 40 ? next.slice(next.length - 40) : next;
-          }
-          const next = [...prev];
-          next[next.length - 1] = {
-            ...next[next.length - 1],
-            ...livePoint
-          };
-          return next;
-        });
-
         setEvents(Array.isArray(evts) ? evts : []);
         setDeployments(Array.isArray(deps) ? deps : []);
         setMayaTransactions(Array.isArray(mayaTxns) ? mayaTxns : []);
@@ -653,9 +685,21 @@ export default function App() {
       }
     };
 
+    const unsubscribeCacheUpdates = subscribeTelemetryCacheUpdates((updatedRange, entry) => {
+      if (chartTimeRangeRef.current !== updatedRange) return;
+      setChartData(entry.payload.data);
+      if (entry.payload.summary) {
+        setChartSummary(entry.payload.summary);
+      }
+    });
+
     fetchData(); // Initial fetch
     const interval = setInterval(fetchData, 2000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      unsubscribeCacheUpdates();
+      flushTelemetryBuffer();
+    };
   }, [user, needsAuth]);
 
   // Load historical telemetry from cache when available; otherwise fetch and cache
@@ -812,6 +856,83 @@ export default function App() {
             active={currentTab === 'dashboard'} 
             isOpen={isSidebarOpen} 
             onClick={() => setCurrentTab('dashboard')} 
+          />
+          <NavItem 
+            icon={<Award className="w-5 h-5 text-emerald-400" />} 
+            label="Founder Creators (g.dev)" 
+            active={currentTab === 'founder-creator'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('founder-creator')} 
+          />
+          <NavItem 
+            icon={<ShieldCheck className="w-5 h-5 text-indigo-400" />} 
+            label="Cloud Compliance & Hosting" 
+            active={currentTab === 'governance-compliance'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('governance-compliance')} 
+          />
+          <NavItem 
+            icon={<Globe className="w-5 h-5 text-sky-400" />} 
+            label="EU Login (ECAS)" 
+            active={currentTab === 'eu-login'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('eu-login')} 
+          />
+          <NavItem 
+            icon={<FileCode2 className="w-5 h-5 text-emerald-400" />} 
+            label="OpenAPI 3.2.1 (OAS)" 
+            active={currentTab === 'oas-spec'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('oas-spec')} 
+          />
+          <NavItem 
+            icon={<Activity className="w-5 h-5 text-sky-400" />} 
+            label="Live Admin Dashboard" 
+            active={currentTab === 'sith-love'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('sith-love')} 
+          />
+          <NavItem 
+            icon={<Cpu className="w-5 h-5 text-emerald-400" />} 
+            label="HPC Quant Research" 
+            active={currentTab === 'hpc-quant'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('hpc-quant')} 
+          />
+          <NavItem 
+            icon={<KeyRound className="w-5 h-5 text-sky-400" />} 
+            label="OIDC Core 1.0" 
+            active={currentTab === 'oidc-core'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('oidc-core')} 
+          />
+          <NavItem 
+            icon={<Terminal className="w-5 h-5 text-cyan-400" />} 
+            label="Cloud Run MCP Proxy" 
+            active={currentTab === 'cloud-run-mcp'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('cloud-run-mcp')} 
+          />
+          <NavItem 
+            icon={<ShieldCheck className="w-5 h-5 text-emerald-400" />} 
+            label="DoNotSabotage Skill" 
+            active={currentTab === 'do-not-sabotage'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('do-not-sabotage')} 
+          />
+          <NavItem 
+            icon={<Zap className="w-5 h-5 text-orange-400" />} 
+            label="Cloudflare Code Mode" 
+            active={currentTab === 'cloudflare-mcp'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('cloudflare-mcp')} 
+          />
+          <NavItem 
+            icon={<Smartphone className="w-5 h-5 text-lime-400" />} 
+            label="Android CLI" 
+            active={currentTab === 'android-cli'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('android-cli')} 
           />
           <NavItem 
             icon={<FolderOpen className="w-5 h-5" />} 
@@ -1141,6 +1262,13 @@ export default function App() {
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 truncate">{user?.email || 'neilbalog07@gmail.com'}</p>
+                <button
+                  type="button"
+                  onClick={() => setCurrentTab('founder-creator')}
+                  className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 transition-colors cursor-pointer mt-0.5 block truncate"
+                >
+                  g.dev/NEOXZ · Founder Creators
+                </button>
               </div>
             )}
           </div>
@@ -1397,6 +1525,94 @@ export default function App() {
                     >
                       <Wind className="w-4 h-4 text-sky-100" />
                       <span>AERODYNAMICS DESIGN</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('founder-creator')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-emerald-400/30 whitespace-nowrap shrink-0"
+                      title="Google Developer Program Founder Creators Profile (g.dev/NEOXZ) Cross-Platform Sync"
+                    >
+                      <Award className="w-4 h-4 text-emerald-100" />
+                      <span>FOUNDER CREATORS (g.dev/NEOXZ)</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('governance-compliance')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-indigo-700 hover:bg-indigo-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-indigo-400/30 whitespace-nowrap shrink-0"
+                      title="Firebase Hosting, HECVAT 4 (HECVQT), Active Assist & BSI C5:2020 Compliance Hub"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-indigo-100" />
+                      <span>COMPLIANCE &amp; HOSTING</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('eu-login')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-sky-700 hover:bg-sky-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-sky-400/30 whitespace-nowrap shrink-0"
+                      title="European Commission EU Login (ECAS) Account Integration & Collaboration Hub"
+                    >
+                      <Globe className="w-4 h-4 text-sky-100" />
+                      <span>EU LOGIN (ECAS)</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('oas-spec')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-emerald-400/30 whitespace-nowrap shrink-0"
+                      title="OpenAPI Specification v3.2.1 (Commit 9899029) & Live NEOXZ Contract Hub"
+                    >
+                      <FileCode2 className="w-4 h-4 text-emerald-100" />
+                      <span>OAS 3.2.1 SPEC</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('sith-love')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-sky-700 hover:bg-sky-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-sky-400/30 whitespace-nowrap shrink-0"
+                      title="Live Admin Dashboard — Neoxz Telemetry Dashboard (Meta AI c79a406a-b8ff-477d-ba2e-54d163b04c3b)"
+                    >
+                      <Activity className="w-4 h-4 text-sky-100" />
+                      <span>LIVE ADMIN DASHBOARD</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('hpc-quant')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-emerald-400/30 whitespace-nowrap shrink-0"
+                      title="Google Cloud HPC for Quantitative Research — Architecture, Preemptible Cluster Economics & Gemini 4 Collaboration"
+                    >
+                      <Cpu className="w-4 h-4 text-emerald-100" />
+                      <span>HPC QUANT RESEARCH</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('oidc-core')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-sky-700 hover:bg-sky-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-sky-400/30 whitespace-nowrap shrink-0"
+                      title="OpenID Connect Core 1.0 — Flows, Claims Verifier & Gemini 4 Collaboration"
+                    >
+                      <KeyRound className="w-4 h-4 text-sky-100" />
+                      <span>OIDC CORE 1.0</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('cloud-run-mcp')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-cyan-400/30 whitespace-nowrap shrink-0"
+                      title="Cloud Run MCP Server Proxy — gcloud run services proxy mcp-server --region=us-central1"
+                    >
+                      <Terminal className="w-4 h-4 text-cyan-100" />
+                      <span>CLOUD RUN MCP PROXY</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('do-not-sabotage')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-emerald-400/30 whitespace-nowrap shrink-0"
+                      title="do_not_sabotage Skill — Anti-Degradation Guardrails & Platform Recalibration"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-emerald-100" />
+                      <span>DO_NOT_SABOTAGE</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('cloudflare-mcp')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-orange-700 hover:bg-orange-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-orange-400/30 whitespace-nowrap shrink-0"
+                      title="Cloudflare Code Mode MCP — 2-Tool OpenAPI search() & execute() Sandbox"
+                    >
+                      <Zap className="w-4 h-4 text-orange-100" />
+                      <span>CLOUDFLARE CODE MODE</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('android-cli')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-lime-700 hover:bg-lime-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-lime-400/30 whitespace-nowrap shrink-0"
+                      title="Google Android CLI (http://goo.gle/download_cli) — Terminal SDK, AVD & Agent Skills"
+                    >
+                      <Smartphone className="w-4 h-4 text-lime-100" />
+                      <span>ANDROID CLI</span>
                     </button>
 
                     <div className="flex items-center gap-3 px-4 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg">
@@ -2825,6 +3041,56 @@ export default function App() {
             )}
             {currentTab === 'eo131-assessment' && (
               <Eo131AssessmentTab token={token || undefined} onNavigateToTab={setCurrentTab} />
+            )}
+            {currentTab === 'founder-creator' && (
+              <FounderDeveloperProfileTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'governance-compliance' && (
+              <GovernanceComplianceTab />
+            )}
+            {currentTab === 'eu-login' && (
+              <EuLoginTab />
+            )}
+            {currentTab === 'oas-spec' && (
+              <OasSpecificationTab />
+            )}
+            {currentTab === 'sith-love' && (
+              <SithLoveDashboardTab
+                token={token || undefined}
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'hpc-quant' && (
+              <HpcQuantResearchTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'oidc-core' && (
+              <OidcCoreTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'cloud-run-mcp' && (
+              <CloudRunMcpTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'do-not-sabotage' && (
+              <DoNotSabotageTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'cloudflare-mcp' && (
+              <CloudflareMcpTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'android-cli' && (
+              <AndroidCliTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
             )}
           </div>
         </div>

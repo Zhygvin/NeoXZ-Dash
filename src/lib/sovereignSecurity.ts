@@ -35,9 +35,13 @@ export function getSovereignSessionMeta() {
 }
 
 export function clearSovereignBackendSession(): void {
+  const hadToken = Boolean(inMemorySovereignSessionToken);
   inMemorySovereignSessionToken = null;
   inMemorySessionExpiresAt = 0;
   inMemoryVerificationMethod = null;
+  if (hadToken && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('neoxz:sovereign-session', { detail: { active: false } }));
+  }
 }
 
 /**
@@ -162,6 +166,13 @@ export async function establishSovereignBackendSession(
         inMemorySovereignSessionToken = data.sessionToken;
         inMemorySessionExpiresAt = Number(data.expiresAt) || Date.now() + 3600_000;
         inMemoryVerificationMethod = data.verificationMethod || 'verified';
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('neoxz:sovereign-session', {
+              detail: { active: true, expiresAt: inMemorySessionExpiresAt },
+            })
+          );
+        }
         return inMemorySovereignSessionToken;
       }
       return null;

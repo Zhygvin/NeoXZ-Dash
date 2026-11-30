@@ -1,0 +1,53 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "founderCreatorCollaborations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enforcedBy", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "governanceComplianceSnapshots",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enforcedBy", "order": "ASCENDING" },
+        { "fieldPath": "capturedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "activeAssistActions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enforcedBy", "order": "ASCENDING" },
+        { "fieldPath": "updatedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "euLoginCollaborations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enforcedBy", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "oasSnapshots",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enforcedBy", "order": "ASCENDING" },
+        { "fieldPath": "capturedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "oasCollaborations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enforcedBy", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

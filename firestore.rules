@@ -37,6 +37,12 @@ service cloud.firestore {
         && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
     }
 
+    function isOasStringBoundedList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 512));
+    }
+
     // AMD Profile validation (strict key allowlist + size bounds)
     function isValidAmdProfile(data) {
       return data.keys().hasAll(['username', 'developerId', 'level', 'reputation', 'primaryGpu', 'ingestedAt'])
@@ -476,6 +482,428 @@ service cloud.firestore {
         && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
     }
 
+    // Google Developer Program Founder Creators Profile (g.dev/NEOXZ) validation
+    function isValidFounderDeveloperProfile(data) {
+      return data.keys().hasAll(['profileId', 'handle', 'displayName', 'programRole', 'enforcedBy', 'vanityUrl', 'redirectHopUrl', 'canonicalUrl', 'pageTitle', 'sourceMode', 'httpStatus', 'bio', 'organization', 'projectId', 'specialties', 'badges', 'syncedPlatformsCount', 'sovereignChecksum', 'ingestedAt', 'lastSyncedAt'])
+        && data.keys().hasOnly(['profileId', 'handle', 'displayName', 'programRole', 'enforcedBy', 'vanityUrl', 'redirectHopUrl', 'canonicalUrl', 'pageTitle', 'sourceMode', 'httpStatus', 'bio', 'organization', 'projectId', 'specialties', 'badges', 'syncedPlatformsCount', 'sovereignChecksum', 'ingestedAt', 'lastSyncedAt'])
+        && data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 128
+        && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 64
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 128
+        && data.programRole is string && data.programRole.size() >= 1 && data.programRole.size() <= 160
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.vanityUrl is string && data.vanityUrl.size() >= 1 && data.vanityUrl.size() <= 256
+        && data.redirectHopUrl is string && data.redirectHopUrl.size() >= 1 && data.redirectHopUrl.size() <= 256
+        && data.canonicalUrl is string && data.canonicalUrl.size() >= 1 && data.canonicalUrl.size() <= 256
+        && data.pageTitle is string && data.pageTitle.size() >= 1 && data.pageTitle.size() <= 160
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_REDIRECT_VERIFIED' || data.sourceMode == 'CANONICAL_FALLBACK')
+        && data.httpStatus is number && data.httpStatus >= 100 && data.httpStatus <= 599
+        && data.bio is string && data.bio.size() >= 1 && data.bio.size() <= 1024
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 160
+        && data.projectId is string && data.projectId.size() >= 1 && data.projectId.size() <= 128
+        && isStringBoundedList(data.specialties, 16)
+        && isStringBoundedList(data.badges, 16)
+        && data.syncedPlatformsCount is number && data.syncedPlatformsCount >= 0 && data.syncedPlatformsCount <= 256
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.ingestedAt is string && data.ingestedAt.size() >= 1 && data.ingestedAt.size() <= 64
+        && data.lastSyncedAt is string && data.lastSyncedAt.size() >= 1 && data.lastSyncedAt.size() <= 64;
+    }
+
+    // Immutable Gemini 4 Hydrogen Founder Creators Collaboration validation
+    function isValidFounderCreatorCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'platformRolloutSteps', 'recommendedSpecialties', 'integrationSynergies', 'nextMilestone', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'platformRolloutSteps', 'recommendedSpecialties', 'integrationSynergies', 'nextMilestone', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'cross_platform_identity' || data.focusArea == 'developer_ecosystem' || data.focusArea == 'cloud_distribution' || data.focusArea == 'monetization_gtm')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isStringBoundedList(data.platformRolloutSteps, 12)
+        && isStringBoundedList(data.recommendedSpecialties, 12)
+        && isStringBoundedList(data.integrationSynergies, 12)
+        && data.nextMilestone is string && data.nextMilestone.size() >= 1 && data.nextMilestone.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Governance & Compliance Snapshot validation (Firebase Hosting, HECVAT 4/HECVQT, Active Assist, BSI C5:2020)
+    function isValidGovernanceComplianceSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'projectId', 'hecvatVerifiedCount', 'hecvatTotalCount', 'activeAssistOpenCount', 'activeAssistSavingsUsd', 'bsiC5ImplementedCount', 'bsiC5TotalCriteria', 'hostingSkillsCount', 'hostingBuildReady', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'projectId', 'hecvatVerifiedCount', 'hecvatTotalCount', 'activeAssistOpenCount', 'activeAssistSavingsUsd', 'bsiC5ImplementedCount', 'bsiC5TotalCriteria', 'hostingSkillsCount', 'hostingBuildReady', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.projectId is string && data.projectId.size() >= 1 && data.projectId.size() <= 128
+        && data.hecvatVerifiedCount is number && data.hecvatVerifiedCount >= 0 && data.hecvatVerifiedCount <= 100
+        && data.hecvatTotalCount is number && data.hecvatTotalCount >= 0 && data.hecvatTotalCount <= 100
+        && data.activeAssistOpenCount is number && data.activeAssistOpenCount >= 0 && data.activeAssistOpenCount <= 500
+        && data.activeAssistSavingsUsd is number && data.activeAssistSavingsUsd >= 0 && data.activeAssistSavingsUsd <= 10000000
+        && data.bsiC5ImplementedCount is number && data.bsiC5ImplementedCount >= 0 && data.bsiC5ImplementedCount <= 50
+        && data.bsiC5TotalCriteria is number && data.bsiC5TotalCriteria >= 0 && data.bsiC5TotalCriteria <= 500
+        && data.hostingSkillsCount is number && data.hostingSkillsCount >= 0 && data.hostingSkillsCount <= 200
+        && data.hostingBuildReady is bool
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Active Assist Recommendation Lifecycle Action validation
+    function isValidActiveAssistAction(data) {
+      return data.keys().hasAll(['actionId', 'recId', 'pillar', 'priority', 'title', 'resourceTarget', 'lifecycleState', 'estimatedMonthlySavingsUsd', 'enforcedBy', 'updatedAt'])
+        && data.keys().hasOnly(['actionId', 'recId', 'pillar', 'priority', 'title', 'resourceTarget', 'lifecycleState', 'estimatedMonthlySavingsUsd', 'enforcedBy', 'updatedAt'])
+        && data.actionId is string && data.actionId.size() >= 1 && data.actionId.size() <= 128
+        && data.recId is string && data.recId.size() >= 1 && data.recId.size() <= 128
+        && data.pillar is string && (data.pillar == 'COST' || data.pillar == 'SECURITY' || data.pillar == 'IAM' || data.pillar == 'RELIABILITY' || data.pillar == 'PERFORMANCE' || data.pillar == 'SUSTAINABILITY')
+        && data.priority is string && (data.priority == 'P1' || data.priority == 'P2' || data.priority == 'P3' || data.priority == 'P4')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
+        && data.resourceTarget is string && data.resourceTarget.size() >= 1 && data.resourceTarget.size() <= 512
+        && data.lifecycleState is string && (data.lifecycleState == 'ACTIVE' || data.lifecycleState == 'CLAIMED' || data.lifecycleState == 'SUCCEEDED' || data.lifecycleState == 'DISMISSED')
+        && data.estimatedMonthlySavingsUsd is number && data.estimatedMonthlySavingsUsd >= 0 && data.estimatedMonthlySavingsUsd <= 10000000
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    // EU Login (ECAS) Profile validation
+    function isValidEuLoginProfile(data) {
+      return data.keys().hasAll(['profileId', 'accountPortalUrl', 'submittedEmail', 'canonicalEmail', 'emailDiscrepancyDetected', 'accountHolder', 'organization', 'ecasVersion', 'sourceMode', 'httpStatus', 'casAliveStatus', 'latestLoginRequestId', 'synchronizedCount', 'sovereignChecksum', 'enforcedBy', 'lastProbedAt'])
+        && data.keys().hasOnly(['profileId', 'accountPortalUrl', 'submittedEmail', 'canonicalEmail', 'emailDiscrepancyDetected', 'accountHolder', 'organization', 'ecasVersion', 'sourceMode', 'httpStatus', 'casAliveStatus', 'latestLoginRequestId', 'synchronizedCount', 'sovereignChecksum', 'enforcedBy', 'lastProbedAt'])
+        && data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 128
+        && data.accountPortalUrl is string && data.accountPortalUrl.size() >= 1 && data.accountPortalUrl.size() <= 512
+        && data.submittedEmail is string && data.submittedEmail.size() >= 3 && data.submittedEmail.size() <= 160
+        && data.canonicalEmail is string && data.canonicalEmail == 'neilbalog07@gmail.com' && data.canonicalEmail.size() <= 160
+        && data.emailDiscrepancyDetected is bool
+        && data.accountHolder is string && data.accountHolder.size() >= 1 && data.accountHolder.size() <= 128
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 128
+        && data.ecasVersion is string && data.ecasVersion.size() >= 1 && data.ecasVersion.size() <= 64
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_CAS_PROBE_VERIFIED' || data.sourceMode == 'CANONICAL_CATALOG_READY')
+        && data.httpStatus is number && data.httpStatus >= 100 && data.httpStatus <= 599
+        && data.casAliveStatus is number && data.casAliveStatus >= 100 && data.casAliveStatus <= 599
+        && data.latestLoginRequestId is string && data.latestLoginRequestId.size() >= 1 && data.latestLoginRequestId.size() <= 128
+        && data.synchronizedCount is number && data.synchronizedCount >= 0 && data.synchronizedCount <= 100
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.lastProbedAt is string && data.lastProbedAt.size() >= 1 && data.lastProbedAt.size() <= 64;
+    }
+
+    // EU Login (ECAS) Gemini 4 Hydrogen Collaboration validation
+    function isValidEuLoginCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'remediationSteps', 'regulatoryAlignments', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'remediationSteps', 'regulatoryAlignments', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'eu_identity_reconciliation' || data.focusArea == 'eidas_ai_act_compliance' || data.focusArea == 'eu_funding_tenders' || data.focusArea == 'cross_platform_federation')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isStringBoundedList(data.remediationSteps, 12)
+        && isStringBoundedList(data.regulatoryAlignments, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // OpenAPI Specification v3.2.1 Snapshot validation
+    function isValidOasSpecSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'repository', 'commitSha', 'versionTag', 'prNumber', 'pgpVerified', 'sourceMode', 'pathsCount', 'operationsCount', 'componentsCount', 'securitySchemesCount', 'validationValid', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'repository', 'commitSha', 'versionTag', 'prNumber', 'pgpVerified', 'sourceMode', 'pathsCount', 'operationsCount', 'componentsCount', 'securitySchemesCount', 'validationValid', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.repository is string && data.repository.size() >= 1 && data.repository.size() <= 128
+        && data.commitSha is string && data.commitSha.size() >= 7 && data.commitSha.size() <= 64
+        && data.versionTag is string && data.versionTag.size() >= 1 && data.versionTag.size() <= 32
+        && data.prNumber is int && data.prNumber >= 1 && data.prNumber <= 1000000
+        && data.pgpVerified is bool
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_GITHUB_VERIFIED' || data.sourceMode == 'CANONICAL_COMMIT_SNAPSHOT')
+        && data.pathsCount is int && data.pathsCount >= 0 && data.pathsCount <= 10000
+        && data.operationsCount is int && data.operationsCount >= 0 && data.operationsCount <= 50000
+        && data.componentsCount is int && data.componentsCount >= 0 && data.componentsCount <= 10000
+        && data.securitySchemesCount is int && data.securitySchemesCount >= 0 && data.securitySchemesCount <= 500
+        && data.validationValid is bool
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // OpenAPI Specification v3.2.1 Gemini 4 Hydrogen Collaboration validation
+    function isValidOasCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'specRecommendations', 'securityHardeningChecks', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'specRecommendations', 'securityHardeningChecks', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'oas_321_migration' || data.focusArea == 'security_schemes_zero_trust' || data.focusArea == 'sdk_codegen_mcp' || data.focusArea == 'spec_validation')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.specRecommendations, 12)
+        && isOasStringBoundedList(data.securityHardeningChecks, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Live Admin Dashboard (Meta AI Neoxz Telemetry Dashboard) Snapshot validation
+    function isValidSithLoveSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'artifactUuid', 'assetId', 'displayTitle', 'aliasTitle', 'servedVersion', 'sourceMode', 'requestsPerSec', 'computeLoadPct', 'activeNodes', 'latencyMs', 'healthyModules', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'artifactUuid', 'assetId', 'displayTitle', 'aliasTitle', 'servedVersion', 'sourceMode', 'requestsPerSec', 'computeLoadPct', 'activeNodes', 'latencyMs', 'healthyModules', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.artifactUuid is string && data.artifactUuid.size() >= 1 && data.artifactUuid.size() <= 64
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 64
+        && data.displayTitle is string && data.displayTitle.size() >= 1 && data.displayTitle.size() <= 160
+        && data.aliasTitle is string && data.aliasTitle.size() >= 1 && data.aliasTitle.size() <= 160
+        && data.servedVersion is number && data.servedVersion >= 1 && data.servedVersion <= 10000
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_META_AI' || data.sourceMode == 'CANONICAL_CACHE')
+        && data.requestsPerSec is number && data.requestsPerSec >= 0 && data.requestsPerSec <= 10000000
+        && data.computeLoadPct is number && data.computeLoadPct >= 0 && data.computeLoadPct <= 100
+        && data.activeNodes is number && data.activeNodes >= 0 && data.activeNodes <= 100000
+        && data.latencyMs is number && data.latencyMs >= 0 && data.latencyMs <= 60000
+        && data.healthyModules is number && data.healthyModules >= 0 && data.healthyModules <= 100
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable Live Admin Dashboard Gemini 4 Hydrogen Collaboration validation
+    function isValidSithLoveCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'integrationPlan', 'telemetryOptimizations', 'securityGuardrails', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'integrationPlan', 'telemetryOptimizations', 'securityGuardrails', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'telemetry_integration' || data.focusArea == 'governance_automation' || data.focusArea == 'security_hardening' || data.focusArea == 'ui_ux_unification')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.integrationPlan, 12)
+        && isOasStringBoundedList(data.telemetryOptimizations, 12)
+        && isOasStringBoundedList(data.securityGuardrails, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Google Cloud HPC for Quantitative Research Snapshot validation
+    function isValidHpcQuantSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'sourceUrl', 'title', 'sha256Digest', 'sourceMode', 'strategyName', 'targetWorkers', 'preemptiblePct', 'gpuAccelerator', 'estimatedRuntimeSec', 'preemptibleOptimizedCostUsd', 'savingsPct', 'speedupVsOnPrem', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'sourceUrl', 'title', 'sha256Digest', 'sourceMode', 'strategyName', 'targetWorkers', 'preemptiblePct', 'gpuAccelerator', 'estimatedRuntimeSec', 'preemptibleOptimizedCostUsd', 'savingsPct', 'speedupVsOnPrem', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 512
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
+        && data.sha256Digest is string && data.sha256Digest.size() >= 1 && data.sha256Digest.size() <= 128
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_PDF_VERIFIED' || data.sourceMode == 'CANONICAL_CACHE')
+        && data.strategyName is string && data.strategyName.size() >= 1 && data.strategyName.size() <= 160
+        && data.targetWorkers is number && data.targetWorkers >= 4 && data.targetWorkers <= 2048
+        && data.preemptiblePct is number && data.preemptiblePct >= 0 && data.preemptiblePct <= 95
+        && data.gpuAccelerator is string && (data.gpuAccelerator == 'None' || data.gpuAccelerator == 'NVIDIA T4' || data.gpuAccelerator == 'NVIDIA L4' || data.gpuAccelerator == 'NVIDIA H100')
+        && data.estimatedRuntimeSec is number && data.estimatedRuntimeSec >= 0 && data.estimatedRuntimeSec <= 864000
+        && data.preemptibleOptimizedCostUsd is number && data.preemptibleOptimizedCostUsd >= 0 && data.preemptibleOptimizedCostUsd <= 10000000
+        && data.savingsPct is number && data.savingsPct >= 0 && data.savingsPct <= 100
+        && data.speedupVsOnPrem is number && data.speedupVsOnPrem >= 0 && data.speedupVsOnPrem <= 10000
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable Google Cloud HPC for Quantitative Research Collaboration validation
+    function isValidHpcQuantCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'architectureSteps', 'costOptimizations', 'securityControls', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'architectureSteps', 'costOptimizations', 'securityControls', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'cluster_autoscaling' || data.focusArea == 'quant_pipeline_integration' || data.focusArea == 'gpu_alpha_acceleration' || data.focusArea == 'financial_security_compliance')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.architectureSteps, 12)
+        && isOasStringBoundedList(data.costOptimizations, 12)
+        && isOasStringBoundedList(data.securityControls, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Immutable OpenID Connect Core 1.0 Snapshot validation
+    function isValidOidcCoreSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'sourceUrl', 'title', 'sha256Digest', 'sourceMode', 'clientId', 'issuerUrl', 'preferredFlow', 'signingAlgorithm', 'conformancePct', 'enabledFlowsCount', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'sourceUrl', 'title', 'sha256Digest', 'sourceMode', 'clientId', 'issuerUrl', 'preferredFlow', 'signingAlgorithm', 'conformancePct', 'enabledFlowsCount', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 512
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
+        && data.sha256Digest is string && data.sha256Digest.size() >= 1 && data.sha256Digest.size() <= 128
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_SPEC_VERIFIED' || data.sourceMode == 'CANONICAL_CACHE')
+        && data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 128
+        && data.issuerUrl is string && data.issuerUrl.size() >= 1 && data.issuerUrl.size() <= 256
+        && data.preferredFlow is string && (data.preferredFlow == 'code' || data.preferredFlow == 'implicit' || data.preferredFlow == 'hybrid' || data.preferredFlow == 'self_issued')
+        && data.signingAlgorithm is string && (data.signingAlgorithm == 'RS256' || data.signingAlgorithm == 'ES256' || data.signingAlgorithm == 'PS256')
+        && data.conformancePct is number && data.conformancePct >= 0 && data.conformancePct <= 100
+        && data.enabledFlowsCount is number && data.enabledFlowsCount >= 0 && data.enabledFlowsCount <= 10
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable OpenID Connect Core 1.0 Collaboration validation
+    function isValidOidcCoreCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'protocolSteps', 'tokenValidationControls', 'privacySafeguards', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'protocolSteps', 'tokenValidationControls', 'privacySafeguards', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'id_token_validation' || data.focusArea == 'authorization_code_pkce' || data.focusArea == 'claims_userinfo_privacy' || data.focusArea == 'security_considerations')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.protocolSteps, 12)
+        && isOasStringBoundedList(data.tokenValidationControls, 12)
+        && isOasStringBoundedList(data.privacySafeguards, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Immutable Cloud Run MCP Proxy Snapshot validation
+    function isValidCloudRunMcpSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'command', 'serviceName', 'region', 'projectId', 'localPort', 'transportMode', 'sourceMode', 'gcloudCliDetected', 'enforcedControlsPct', 'exposedToolsCount', 'docDigest', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'command', 'serviceName', 'region', 'projectId', 'localPort', 'transportMode', 'sourceMode', 'gcloudCliDetected', 'enforcedControlsPct', 'exposedToolsCount', 'docDigest', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.command is string && data.command.size() >= 1 && data.command.size() <= 256
+        && data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 64
+        && data.region is string && data.region.size() >= 1 && data.region.size() <= 64
+        && data.projectId is string && data.projectId.size() >= 1 && data.projectId.size() <= 64
+        && data.localPort is number && data.localPort >= 1024 && data.localPort <= 65535
+        && data.transportMode is string && (data.transportMode == 'streamable-http' || data.transportMode == 'sse')
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_VERIFIED' || data.sourceMode == 'CANONICAL_CACHE')
+        && data.gcloudCliDetected is bool
+        && data.enforcedControlsPct is number && data.enforcedControlsPct >= 0 && data.enforcedControlsPct <= 100
+        && data.exposedToolsCount is number && data.exposedToolsCount >= 0 && data.exposedToolsCount <= 50
+        && data.docDigest is string && data.docDigest.size() >= 1 && data.docDigest.size() <= 128
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable Cloud Run MCP Proxy Collaboration validation
+    function isValidCloudRunMcpCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'proxySteps', 'iamHardeningControls', 'clientWiringChecks', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'proxySteps', 'iamHardeningControls', 'clientWiringChecks', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'iam_proxy_tunnel' || data.focusArea == 'mcp_client_wiring' || data.focusArea == 'telemetry_observability' || data.focusArea == 'zero_trust_hardening')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.proxySteps, 12)
+        && isOasStringBoundedList(data.iamHardeningControls, 12)
+        && isOasStringBoundedList(data.clientWiringChecks, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Immutable DoNotSabotage Calibration Snapshot validation
+    function isValidDoNotSabotageSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'skillName', 'version', 'sha256Digest', 'sourceMode', 'strictFidelityMode', 'preferredModelEngine', 'calibrationScorePct', 'calibratedChecksCount', 'totalChecksCount', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'skillName', 'version', 'sha256Digest', 'sourceMode', 'strictFidelityMode', 'preferredModelEngine', 'calibrationScorePct', 'calibratedChecksCount', 'totalChecksCount', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.skillName is string && data.skillName.size() >= 1 && data.skillName.size() <= 64
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 32
+        && data.sha256Digest is string && data.sha256Digest.size() >= 1 && data.sha256Digest.size() <= 128
+        && data.sourceMode is string && (data.sourceMode == 'WORKSPACE_DISK_VERIFIED' || data.sourceMode == 'CANONICAL_FALLBACK')
+        && data.strictFidelityMode is bool
+        && data.preferredModelEngine is string && (data.preferredModelEngine == 'gemini-4-hydrogen' || data.preferredModelEngine == 'gemini-decision-1')
+        && data.calibrationScorePct is number && data.calibrationScorePct >= 0 && data.calibrationScorePct <= 100
+        && data.calibratedChecksCount is number && data.calibratedChecksCount >= 0 && data.calibratedChecksCount <= 50
+        && data.totalChecksCount is number && data.totalChecksCount >= 0 && data.totalChecksCount <= 50
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable DoNotSabotage Gemini 4 Collaboration validation
+    function isValidDoNotSabotageCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'sabotageVectors', 'recalibrationActions', 'verificationChecks', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'sabotageVectors', 'recalibrationActions', 'verificationChecks', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'anti_degradation_guardrails' || data.focusArea == 'deterministic_telemetry' || data.focusArea == 'skill_integrity_verification' || data.focusArea == 'zero_trust_recalibration')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.sabotageVectors, 12)
+        && isOasStringBoundedList(data.recalibrationActions, 12)
+        && isOasStringBoundedList(data.verificationChecks, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Immutable Cloudflare Code Mode MCP Snapshot validation
+    function isValidCloudflareMcpSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'schemaDigest', 'sourceMode', 'toolCount', 'indexedEndpointsCount', 'allowReadOnlyOperationsOnly', 'strictStaticCodeGuard', 'tokenReductionPct', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'schemaDigest', 'sourceMode', 'toolCount', 'indexedEndpointsCount', 'allowReadOnlyOperationsOnly', 'strictStaticCodeGuard', 'tokenReductionPct', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.schemaDigest is string && data.schemaDigest.size() >= 1 && data.schemaDigest.size() <= 128
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_SCHEMA_REACHABLE' || data.sourceMode == 'CANONICAL_INLINE_CACHE')
+        && data.toolCount is number && data.toolCount >= 1 && data.toolCount <= 10
+        && data.indexedEndpointsCount is number && data.indexedEndpointsCount >= 1 && data.indexedEndpointsCount <= 500
+        && data.allowReadOnlyOperationsOnly is bool
+        && data.strictStaticCodeGuard is bool
+        && data.tokenReductionPct is number && data.tokenReductionPct >= 0 && data.tokenReductionPct <= 100
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable Cloudflare Code Mode MCP Gemini 4 Collaboration validation
+    function isValidCloudflareMcpCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'codeModePatterns', 'isolateSafeguards', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'codeModePatterns', 'isolateSafeguards', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'code_mode_search' || data.focusArea == 'worker_isolate_execution' || data.focusArea == 'token_budget_optimization' || data.focusArea == 'zero_trust_api_scoping')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.codeModePatterns, 12)
+        && isOasStringBoundedList(data.isolateSafeguards, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
+    // Immutable Android CLI Snapshot validation
+    function isValidAndroidCliSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'sourceUrl', 'resolvedDocsUrl', 'sourceMode', 'targetPlatform', 'targetAgent', 'minSdk', 'verifyInstallerChecksum', 'allowMutatingSdkWrites', 'enabledSkillsCount', 'commandsCount', 'docDigest', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'sourceUrl', 'resolvedDocsUrl', 'sourceMode', 'targetPlatform', 'targetAgent', 'minSdk', 'verifyInstallerChecksum', 'allowMutatingSdkWrites', 'enabledSkillsCount', 'commandsCount', 'docDigest', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 256
+        && data.resolvedDocsUrl is string && data.resolvedDocsUrl.size() >= 1 && data.resolvedDocsUrl.size() <= 256
+        && data.sourceMode is string && (data.sourceMode == 'LIVE_LINK_REACHABLE' || data.sourceMode == 'CANONICAL_CACHE')
+        && data.targetPlatform is string && (data.targetPlatform == 'linux-x86_64' || data.targetPlatform == 'macos-arm64' || data.targetPlatform == 'windows-x64')
+        && data.targetAgent is string && (data.targetAgent == 'gemini-cli' || data.targetAgent == 'antigravity' || data.targetAgent == 'claude-code' || data.targetAgent == 'cursor' || data.targetAgent == 'neoxz-agent')
+        && data.minSdk is number && data.minSdk >= 21 && data.minSdk <= 36
+        && data.verifyInstallerChecksum is bool
+        && data.allowMutatingSdkWrites is bool
+        && data.enabledSkillsCount is number && data.enabledSkillsCount >= 0 && data.enabledSkillsCount <= 100
+        && data.commandsCount is number && data.commandsCount >= 1 && data.commandsCount <= 100
+        && data.docDigest is string && data.docDigest.size() >= 1 && data.docDigest.size() <= 128
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable Android CLI Gemini 4 Collaboration validation
+    function isValidAndroidCliCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'cliWorkflowSteps', 'agentSkillBindings', 'supplyChainSafeguards', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'cliWorkflowSteps', 'agentSkillBindings', 'supplyChainSafeguards', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'agent_skills_wiring' || data.focusArea == 'emulator_avd_automation' || data.focusArea == 'sdk_ci_pipeline' || data.focusArea == 'zero_trust_supply_chain')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.cliWorkflowSteps, 12)
+        && isOasStringBoundedList(data.agentSkillBindings, 12)
+        && isOasStringBoundedList(data.supplyChainSafeguards, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
+    }
+
     // Rules for Metrics collection (Sovereign Principal Read-Only)
     match /metrics/{docId} {
       allow get: if isSovereignPrincipal() && isValidId(docId);
@@ -864,6 +1292,300 @@ service cloud.firestore {
         && incoming().designId == designId;
       allow update: if false; // Point-in-time aerodynamic & monetization snapshots are immutable
       allow delete: if isSovereignPrincipal() && isValidId(designId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Google Developer Program Founder Creators Profiles (g.dev/NEOXZ)
+    match /founderDeveloperProfiles/{profileId} {
+      allow get: if isSovereignPrincipal() && isValidId(profileId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(profileId)
+        && isValidFounderDeveloperProfile(incoming())
+        && incoming().profileId == profileId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(profileId)
+        && isValidFounderDeveloperProfile(incoming())
+        && existing().enforcedBy == 'neilbalog07@gmail.com'
+        && incoming().profileId == existing().profileId
+        && incoming().handle == existing().handle
+        && incoming().vanityUrl == existing().vanityUrl
+        && incoming().canonicalUrl == existing().canonicalUrl
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().ingestedAt == existing().ingestedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'programRole', 'redirectHopUrl', 'pageTitle', 'sourceMode', 'httpStatus', 'bio', 'organization', 'projectId', 'specialties', 'badges', 'syncedPlatformsCount', 'sovereignChecksum', 'lastSyncedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(profileId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Founder Creators Gemini 4 Hydrogen Collaboration Snapshots
+    match /founderCreatorCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidFounderCreatorCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time collaboration snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Multi-Framework Governance & Hosting Compliance Snapshots
+    match /governanceComplianceSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidGovernanceComplianceSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Compliance snapshots are immutable point-in-time records
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Google Cloud Active Assist Lifecycle Actions
+    match /activeAssistActions/{actionId} {
+      allow get: if isSovereignPrincipal() && isValidId(actionId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(actionId)
+        && isValidActiveAssistAction(incoming())
+        && incoming().actionId == actionId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(actionId)
+        && isValidActiveAssistAction(incoming())
+        && existing().enforcedBy == 'neilbalog07@gmail.com'
+        && incoming().actionId == existing().actionId
+        && incoming().recId == existing().recId
+        && incoming().pillar == existing().pillar
+        && incoming().priority == existing().priority
+        && incoming().title == existing().title
+        && incoming().resourceTarget == existing().resourceTarget
+        && incoming().estimatedMonthlySavingsUsd == existing().estimatedMonthlySavingsUsd
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lifecycleState', 'updatedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(actionId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for European Commission EU Login (ECAS) Profiles
+    match /euLoginProfiles/{profileId} {
+      allow get: if isSovereignPrincipal() && isValidId(profileId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(profileId)
+        && isValidEuLoginProfile(incoming())
+        && incoming().profileId == profileId;
+      allow update: if isSovereignPrincipal()
+        && isValidId(profileId)
+        && isValidEuLoginProfile(incoming())
+        && existing().enforcedBy == 'neilbalog07@gmail.com'
+        && incoming().profileId == existing().profileId
+        && incoming().accountPortalUrl == existing().accountPortalUrl
+        && incoming().canonicalEmail == existing().canonicalEmail
+        && incoming().enforcedBy == existing().enforcedBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['submittedEmail', 'emailDiscrepancyDetected', 'accountHolder', 'organization', 'ecasVersion', 'sourceMode', 'httpStatus', 'casAliveStatus', 'latestLoginRequestId', 'synchronizedCount', 'sovereignChecksum', 'lastProbedAt']);
+      allow delete: if isSovereignPrincipal() && isValidId(profileId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable EU Login (ECAS) Gemini 4 Hydrogen Collaboration Snapshots
+    match /euLoginCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidEuLoginCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time EU Login collaboration snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable OpenAPI Specification v3.2.1 Snapshots
+    match /oasSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidOasSpecSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time OpenAPI specification snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable OpenAPI Specification v3.2.1 Gemini 4 Hydrogen Collaboration Records
+    match /oasCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidOasCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time OpenAPI collaboration snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Live Admin Dashboard Snapshots
+    match /sithLoveSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidSithLoveSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time dashboard snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Live Admin Dashboard Gemini 4 Hydrogen Collaboration Records
+    match /sithLoveCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidSithLoveCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time dashboard collaboration records are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Google Cloud HPC for Quantitative Research Snapshots
+    match /hpcQuantSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidHpcQuantSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time HPC quant snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Google Cloud HPC for Quantitative Research Gemini 4 Collaboration Records
+    match /hpcQuantCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidHpcQuantCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time HPC quant collaboration records are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable OpenID Connect Core 1.0 Snapshots
+    match /oidcCoreSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidOidcCoreSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time OIDC Core conformance snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable OpenID Connect Core 1.0 Gemini 4 Collaboration Records
+    match /oidcCoreCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidOidcCoreCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time OIDC Core collaboration records are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Cloud Run MCP Server Proxy Snapshots
+    match /cloudRunMcpSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidCloudRunMcpSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time Cloud Run MCP Proxy snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Cloud Run MCP Server Proxy Gemini 4 Collaboration Records
+    match /cloudRunMcpCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidCloudRunMcpCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time Cloud Run MCP Proxy collaboration records are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable DoNotSabotage Calibration Snapshots
+    match /doNotSabotageSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidDoNotSabotageSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time anti-sabotage calibration snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable DoNotSabotage Gemini 4 Calibration Review Records
+    match /doNotSabotageCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidDoNotSabotageCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time anti-sabotage review records are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Cloudflare Code Mode MCP Snapshots
+    match /cloudflareMcpSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidCloudflareMcpSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time Cloudflare Code Mode snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Cloudflare Code Mode MCP Gemini 4 Collaborations
+    match /cloudflareMcpCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidCloudflareMcpCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time Cloudflare Code Mode syntheses are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Android CLI Snapshots
+    match /androidCliSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidAndroidCliSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time Android CLI snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Android CLI Gemini 4 Collaborations
+    match /androidCliCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidAndroidCliCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time Android CLI collaboration syntheses are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
     }
   }
 }

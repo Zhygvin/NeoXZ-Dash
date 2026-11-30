@@ -1,22 +1,32 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { db, auth } from '../lib/firebase';
-import { 
-  collection, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  deleteDoc, 
-  getDocs, 
-  query, 
-  where 
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import {
+  db,
+  auth,
+  isAuthorizedPrincipalUser,
+  OperationType,
+  handleFirestoreError,
+} from '../lib/firebase';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  setDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
 } from 'firebase/firestore';
-import { 
-  AppNotification, 
-  NotificationCategory, 
-  NotificationPreferences, 
-  PushPermissionStatus 
+import {
+  AppNotification,
+  NotificationCategory,
+  NotificationPreferences,
+  PushPermissionStatus,
+  RealtimeConnectionStatus,
 } from '../types/notifications';
 import { soundFX } from '../lib/notificationSound';
+import { getSovereignBackendToken } from '../lib/sovereignSecurity';
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   userId: 'guest',
@@ -26,7 +36,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   importantEvents: true,
   newFeatures: true,
   recommendations: true,
-  updatedAt: new Date().toISOString()
+  updatedAt: new Date().toISOString(),
 };
 
 const SEED_NOTIFICATIONS: (userId: string) => AppNotification[] = (userId: string) => [
@@ -34,35 +44,38 @@ const SEED_NOTIFICATIONS: (userId: string) => AppNotification[] = (userId: strin
     id: `notif-seed-1-${userId.slice(-6)}`,
     userId,
     title: 'DSS Autonomous Handshake Verified',
-    message: 'Discrete Sovereign Settlement background handshake reached 9.8/10 security resilience with zero message-tier overhead.',
+    message:
+      'Discrete Sovereign Settlement background handshake reached 9.8/10 security resilience with zero message-tier overhead.',
     category: 'important_event',
     read: false,
-    timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(), // 15 mins ago
+    timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
     linkTab: 'dashboard',
-    actionLabel: 'View Settlement'
+    actionLabel: 'View Settlement',
   },
   {
     id: `notif-seed-2-${userId.slice(-6)}`,
     userId,
     title: 'IBM Quantum Hardware Bound',
-    message: 'IBM Quantum Cloud CRN node registered. Eagle (127Q) and Heron (133Q) processors are ready for Qiskit runtime jobs.',
+    message:
+      'IBM Quantum Cloud CRN node registered. Eagle (127Q) and Heron (133Q) processors are ready for Qiskit runtime jobs.',
     category: 'new_feature',
     read: false,
-    timestamp: new Date(Date.now() - 1000 * 60 * 65).toISOString(), // 1 hr ago
+    timestamp: new Date(Date.now() - 1000 * 60 * 65).toISOString(),
     linkTab: 'quantum',
-    actionLabel: 'Explore Quantum'
+    actionLabel: 'Explore Quantum',
   },
   {
     id: `notif-seed-3-${userId.slice(-6)}`,
     userId,
     title: 'Transpiler Optimization Suggestion',
-    message: 'Optimization level 3 is recommended for quantum circuits on ibm_sherbrooke to reduce CNOT depth and improve fidelity.',
+    message:
+      'Optimization level 3 is recommended for quantum circuits on ibm_sherbrooke to reduce CNOT depth and improve fidelity.',
     category: 'recommendation',
     read: true,
-    timestamp: new Date(Date.now() - 1000 * 60 * 180).toISOString(), // 3 hrs ago
+    timestamp: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
     linkTab: 'quantum',
-    actionLabel: 'Tune Transpiler'
-  }
+    actionLabel: 'Tune Transpiler',
+  },
 ];
 
 interface NotificationContextType {
@@ -70,6 +83,10 @@ interface NotificationContextType {
   unreadCount: number;
   preferences: NotificationPreferences;
   permissionStatus: PushPermissionStatus;
+  wsStatus: RealtimeConnectionStatus;
+  activeClients: number;
+  lastSyncedAt: string | null;
+  reconnectWebSocket: () => void;
   requestPermission: () => Promise<boolean>;
   updatePreferences: (updates: Partial<NotificationPreferences>) => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
@@ -82,6 +99,7 @@ interface NotificationContextType {
     category: NotificationCategory;
     linkTab?: string;
     actionLabel?: string;
+    source?: string;
   }) => Promise<void>;
   triggerTestNotification: (category: NotificationCategory) => Promise<void>;
   activeToast: AppNotification | null;
@@ -96,6 +114,61 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
+function sortNewestFirst(items: AppNotification[]): AppNotification[] {
+  return [...items].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+}
+
+function mergeDeduplicated(
+  incoming: AppNotification[],
+  existing: AppNotification[]
+): AppNotification[] {
+  const map = new Map<string, AppNotification>();
+  for (const item of existing) {
+    if (item?.id) map.set(item.id, item);
+  }
+  for (const item of incoming) {
+    if (item?.id) map.set(item.id, item);
+  }
+  return sortNewestFirst(Array.from(map.values())).slice(0, 150);
+}
+
+function toFirestoreNotification(notif: AppNotification, uid: string): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    id: notif.id.slice(0, 128),
+    userId: uid,
+    title: notif.title.slice(0, 256),
+    message: notif.message.slice(0, 1024),
+    category: notif.category,
+    read: Boolean(notif.read),
+    timestamp: notif.timestamp.slice(0, 64),
+  };
+  if (notif.linkTab) {
+    payload.linkTab = notif.linkTab.slice(0, 64);
+  }
+  if (notif.actionLabel) {
+    payload.actionLabel = notif.actionLabel.slice(0, 128);
+  }
+  return payload;
+}
+
+function toFirestorePreferences(
+  prefs: NotificationPreferences,
+  uid: string
+): NotificationPreferences {
+  return {
+    userId: uid,
+    pushEnabled: Boolean(prefs.pushEnabled),
+    soundEnabled: Boolean(prefs.soundEnabled),
+    toastsEnabled: Boolean(prefs.toastsEnabled),
+    importantEvents: Boolean(prefs.importantEvents),
+    newFeatures: Boolean(prefs.newFeatures),
+    recommendations: Boolean(prefs.recommendations),
+    updatedAt: prefs.updatedAt || new Date().toISOString(),
+  };
+}
+
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences>(DEFAULT_PREFERENCES);
@@ -104,124 +177,478 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [isCenterOpen, setIsCenterOpen] = useState(false);
   const [isPreferencesModalOpen, setIsPreferencesModalOpen] = useState(false);
   const [navigateTabFn, setNavigateTabFn] = useState<((tab: string) => void) | undefined>(undefined);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
+  const [hasSovereignSession, setHasSovereignSession] = useState<boolean>(() =>
+    Boolean(getSovereignBackendToken())
+  );
+  const [wsStatus, setWsStatus] = useState<RealtimeConnectionStatus>('disconnected');
+  const [activeClients, setActiveClients] = useState<number>(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [wsConnectNonce, setWsConnectNonce] = useState(0);
 
-  // Detect current browser push permission
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reconnectAttemptsRef = useRef<number>(0);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const preferencesRef = useRef<NotificationPreferences>(preferences);
+  const navigateTabRef = useRef<((tab: string) => void) | undefined>(navigateTabFn);
+
+  useEffect(() => {
+    preferencesRef.current = preferences;
+  }, [preferences]);
+
+  useEffect(() => {
+    navigateTabRef.current = navigateTabFn;
+  }, [navigateTabFn]);
+
+  const currentUserId =
+    firebaseUser && isAuthorizedPrincipalUser(firebaseUser)
+      ? firebaseUser.uid
+      : 'sovereign-guest';
+
+  // Detect current browser push permission & run Firestore connection check on boot
   useEffect(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setPermissionStatus(Notification.permission as PushPermissionStatus);
     } else {
       setPermissionStatus('unsupported');
     }
-  }, []);
 
-  // Sync preferences and notification stream on auth state or mount
-  const currentUserId = auth.currentUser?.uid || 'sovereign-guest';
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadData() {
-      // 1. Load Preferences
+    async function testConnection() {
       try {
-        const localKey = `neoxz_notif_prefs_${currentUserId}`;
-        const cachedPrefs = localStorage.getItem(localKey);
-        if (cachedPrefs) {
-          try {
-            setPreferences(JSON.parse(cachedPrefs));
-          } catch (e) {
-            console.warn('Failed parsing cached prefs', e);
-          }
-        }
-
-        if (auth.currentUser) {
-          const prefRef = doc(db, 'notificationPreferences', auth.currentUser.uid);
-          const prefSnap = await getDoc(prefRef);
-          if (prefSnap.exists()) {
-            const data = prefSnap.data() as NotificationPreferences;
-            if (isMounted) {
-              setPreferences(data);
-              localStorage.setItem(localKey, JSON.stringify(data));
-            }
-          } else {
-            // Seed initial preferences in Firestore
-            const initial: NotificationPreferences = {
-              ...DEFAULT_PREFERENCES,
-              userId: auth.currentUser.uid,
-              updatedAt: new Date().toISOString()
-            };
-            await setDoc(prefRef, initial);
-            if (isMounted) {
-              setPreferences(initial);
-              localStorage.setItem(localKey, JSON.stringify(initial));
-            }
-          }
-        }
-      } catch (err) {
-        console.warn('Firestore notification preferences load warning:', err);
-      }
-
-      // 2. Load Notifications
-      try {
-        const localNotifKey = `neoxz_notifications_${currentUserId}`;
-        const cachedNotifs = localStorage.getItem(localNotifKey);
-        let loadedNotifs: AppNotification[] = [];
-
-        if (cachedNotifs) {
-          try {
-            loadedNotifs = JSON.parse(cachedNotifs);
-          } catch (e) {
-            console.warn('Failed parsing cached notifs', e);
-          }
-        }
-
-        if (auth.currentUser) {
-          const notifsCol = collection(db, 'notifications');
-          const q = query(notifsCol, where('userId', '==', auth.currentUser.uid));
-          const snapshot = await getDocs(q);
-          const fromDb: AppNotification[] = [];
-          snapshot.forEach((d) => {
-            fromDb.push({ id: d.id, ...d.data() } as AppNotification);
-          });
-
-          if (fromDb.length > 0) {
-            // Sort newest first
-            loadedNotifs = fromDb.sort(
-              (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
-            );
-          } else if (loadedNotifs.length === 0) {
-            // Seed default alerts to show user capabilities immediately
-            const seeds = SEED_NOTIFICATIONS(auth.currentUser.uid);
-            for (const s of seeds) {
-              try {
-                await setDoc(doc(db, 'notifications', s.id), s);
-              } catch (e) {
-                console.warn('Seed alert firestore warning:', e);
-              }
-            }
-            loadedNotifs = seeds;
-          }
-        } else if (loadedNotifs.length === 0) {
-          loadedNotifs = SEED_NOTIFICATIONS('sovereign-guest');
-        }
-
-        if (isMounted) {
-          setNotifications(loadedNotifs);
-          localStorage.setItem(localNotifKey, JSON.stringify(loadedNotifs));
-        }
-      } catch (err) {
-        console.warn('Firestore notification load warning:', err);
-        if (isMounted && notifications.length === 0) {
-          setNotifications(SEED_NOTIFICATIONS(currentUserId));
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('the client is offline')) {
+          console.warn('Firestore offline check notice: check Firebase configuration.');
         }
       }
     }
+    testConnection();
+  }, []);
 
-    loadData();
+  // Track real Firebase auth transitions
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+    });
+    return () => unsub();
+  }, []);
+
+  // Track Sovereign backend HMAC session availability without polling
+  useEffect(() => {
+    const syncSessionFlag = () => {
+      setHasSovereignSession(Boolean(getSovereignBackendToken()));
+    };
+    syncSessionFlag();
+    if (typeof window === 'undefined') return;
+    window.addEventListener('neoxz:sovereign-session', syncSessionFlag);
+    return () => {
+      window.removeEventListener('neoxz:sovereign-session', syncSessionFlag);
+    };
+  }, []);
+
+  const isCategoryAllowed = useCallback((cat: NotificationCategory): boolean => {
+    const prefs = preferencesRef.current;
+    if (cat === 'important_event') return prefs.importantEvents;
+    if (cat === 'new_feature') return prefs.newFeatures;
+    if (cat === 'recommendation') return prefs.recommendations;
+    return true;
+  }, []);
+
+  const deliverLocalAlertEffects = useCallback(
+    (notif: AppNotification) => {
+      if (!isCategoryAllowed(notif.category)) return;
+      const prefs = preferencesRef.current;
+
+      if (prefs.soundEnabled) {
+        soundFX.playChime(notif.category);
+      }
+
+      if (prefs.toastsEnabled) {
+        setActiveToast(notif);
+      }
+
+      if (
+        prefs.pushEnabled &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const browserNotif = new Notification(notif.title, {
+            body: notif.message,
+            icon: '/favicon.ico',
+            tag: notif.id,
+          });
+          browserNotif.onclick = () => {
+            window.focus();
+            if (notif.linkTab && navigateTabRef.current) {
+              navigateTabRef.current(notif.linkTab);
+            }
+            browserNotif.close();
+          };
+        } catch (err) {
+          console.warn('Native notification invocation failed:', err);
+        }
+      }
+    },
+    [isCategoryAllowed]
+  );
+
+  // Sync preferences + real-time Firestore notification stream when Firebase-authenticated
+  useEffect(() => {
+    let isMounted = true;
+    const localPrefKey = `neoxz_notif_prefs_${currentUserId}`;
+    const localNotifKey = `neoxz_notifications_${currentUserId}`;
+
+    const cachedPrefs = localStorage.getItem(localPrefKey);
+    if (cachedPrefs) {
+      try {
+        setPreferences(JSON.parse(cachedPrefs));
+      } catch {
+        // ignore corrupted cache
+      }
+    }
+
+    const cachedNotifs = localStorage.getItem(localNotifKey);
+    if (cachedNotifs) {
+      try {
+        const parsed = JSON.parse(cachedNotifs) as AppNotification[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          parsed.forEach((n) => seenIdsRef.current.add(n.id));
+          setNotifications(sortNewestFirst(parsed));
+        }
+      } catch {
+        // ignore corrupted cache
+      }
+    } else if (!hasSovereignSession && !(firebaseUser && isAuthorizedPrincipalUser(firebaseUser))) {
+      const seeds = SEED_NOTIFICATIONS(currentUserId);
+      seeds.forEach((n) => seenIdsRef.current.add(n.id));
+      setNotifications(seeds);
+    }
+
+    const activeFbUser =
+      firebaseUser && isAuthorizedPrincipalUser(firebaseUser) ? firebaseUser : null;
+
+    if (!activeFbUser) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    // Load preferences for authenticated Firebase user
+    (async () => {
+      try {
+        const prefRef = doc(db, 'notificationPreferences', activeFbUser.uid);
+        const prefSnap = await getDoc(prefRef);
+        if (prefSnap.exists()) {
+          const data = prefSnap.data() as NotificationPreferences;
+          if (isMounted) {
+            setPreferences(data);
+            localStorage.setItem(localPrefKey, JSON.stringify(data));
+          }
+        } else {
+          const initial = toFirestorePreferences(DEFAULT_PREFERENCES, activeFbUser.uid);
+          await setDoc(prefRef, initial);
+          if (isMounted) {
+            setPreferences(initial);
+            localStorage.setItem(localPrefKey, JSON.stringify(initial));
+          }
+        }
+      } catch (err) {
+        console.warn('Firestore notification preferences sync warning:', err);
+      }
+    })();
+
+    // Real-time Firestore listener for cross-device notification persistence
+    const notifsQuery = query(
+      collection(db, 'notifications'),
+      where('userId', '==', activeFbUser.uid)
+    );
+    const unsubNotifs = onSnapshot(
+      notifsQuery,
+      (snapshot) => {
+        if (!isMounted) return;
+        const fromDb: AppNotification[] = [];
+        snapshot.forEach((d) => {
+          fromDb.push({ id: d.id, ...d.data() } as AppNotification);
+        });
+        setNotifications((prev) => {
+          const merged = mergeDeduplicated(fromDb, prev);
+          merged.forEach((n) => seenIdsRef.current.add(n.id));
+          localStorage.setItem(localNotifKey, JSON.stringify(merged));
+          return merged;
+        });
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'notifications');
+      }
+    );
 
     return () => {
       isMounted = false;
+      unsubNotifs();
     };
-  }, [currentUserId]);
+  }, [currentUserId, firebaseUser, hasSovereignSession]);
+
+  // Real-time WebSocket client connection (/ws/notifications) with exponential backoff reconnect
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasSovereignSession) {
+      setWsStatus('disconnected');
+      setActiveClients(0);
+      return;
+    }
+
+    const token = getSovereignBackendToken();
+    if (!token) {
+      setWsStatus('disconnected');
+      return;
+    }
+
+    let isDisposed = false;
+
+    const cleanupSocketTimers = () => {
+      if (heartbeatTimerRef.current) {
+        clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = null;
+      }
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+
+    const connect = () => {
+      if (isDisposed) return;
+      const liveToken = getSovereignBackendToken();
+      if (!liveToken) {
+        setWsStatus('disconnected');
+        return;
+      }
+
+      setWsStatus(reconnectAttemptsRef.current > 0 ? 'reconnecting' : 'connecting');
+
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${wsProtocol}//${window.location.host}/ws/notifications`;
+
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(wsUrl);
+      } catch {
+        setWsStatus('disconnected');
+        return;
+      }
+
+      wsRef.current = socket;
+
+      socket.onopen = () => {
+        if (isDisposed) {
+          socket.close(1000, 'Disposed');
+          return;
+        }
+        // Authenticate cleanly via first WebSocket JSON frame (never URL query string)
+        socket.send(JSON.stringify({ type: 'auth', token: liveToken }));
+      };
+
+      socket.onmessage = (event) => {
+        if (isDisposed) return;
+        let payload: any;
+        try {
+          payload = JSON.parse(String(event.data || '{}'));
+        } catch {
+          return;
+        }
+
+        if (typeof payload.activeClients === 'number') {
+          setActiveClients(payload.activeClients);
+        }
+        if (payload.serverTime) {
+          setLastSyncedAt(payload.serverTime);
+        }
+
+        switch (payload.event) {
+          case 'notifications:init': {
+            reconnectAttemptsRef.current = 0;
+            setWsStatus('connected');
+
+            const serverList: AppNotification[] = Array.isArray(payload.notifications)
+              ? payload.notifications
+              : [];
+            serverList.forEach((n) => seenIdsRef.current.add(n.id));
+
+            setNotifications((prev) => {
+              const next = mergeDeduplicated(serverList, prev);
+              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              return next;
+            });
+
+            if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+            heartbeatTimerRef.current = setInterval(() => {
+              if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'ping' }));
+              }
+            }, 25000);
+            break;
+          }
+
+          case 'notification:created': {
+            const incoming = payload.notification as AppNotification | undefined;
+            if (!incoming?.id) break;
+
+            const isNew = !seenIdsRef.current.has(incoming.id);
+            seenIdsRef.current.add(incoming.id);
+
+            setNotifications((prev) => {
+              if (prev.some((n) => n.id === incoming.id)) return prev;
+              const next = sortNewestFirst([incoming, ...prev]).slice(0, 150);
+              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              return next;
+            });
+
+            if (isNew) {
+              deliverLocalAlertEffects(incoming);
+              const fbUser = auth.currentUser;
+              if (fbUser && isAuthorizedPrincipalUser(fbUser)) {
+                setDoc(
+                  doc(db, 'notifications', incoming.id),
+                  toFirestoreNotification(incoming, fbUser.uid)
+                ).catch((err) => {
+                  console.warn('Firestore mirror warning:', err);
+                });
+              }
+            }
+            break;
+          }
+
+          case 'notification:updated': {
+            const updated = payload.notification as AppNotification | undefined;
+            if (!updated?.id) break;
+            setNotifications((prev) => {
+              const next = prev.map((n) => (n.id === updated.id ? { ...n, ...updated } : n));
+              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              return next;
+            });
+            break;
+          }
+
+          case 'notifications:read_all': {
+            setNotifications((prev) => {
+              const next = prev.map((n) => ({ ...n, read: true }));
+              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              return next;
+            });
+            break;
+          }
+
+          case 'notification:deleted': {
+            const deletedId = String(payload.id || '');
+            if (!deletedId) break;
+            setNotifications((prev) => {
+              const next = prev.filter((n) => n.id !== deletedId);
+              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              return next;
+            });
+            break;
+          }
+
+          case 'notifications:cleared': {
+            setNotifications([]);
+            localStorage.removeItem(`neoxz_notifications_${currentUserId}`);
+            break;
+          }
+
+          case 'auth:error': {
+            setWsStatus('disconnected');
+            break;
+          }
+
+          default:
+            break;
+        }
+      };
+
+      socket.onclose = (ev) => {
+        if (heartbeatTimerRef.current) {
+          clearInterval(heartbeatTimerRef.current);
+          heartbeatTimerRef.current = null;
+        }
+        if (isDisposed) return;
+
+        // 4001 = explicit auth rejection, 1000 = clean close
+        if (ev.code === 4001 || !getSovereignBackendToken()) {
+          setWsStatus('disconnected');
+          return;
+        }
+
+        const attempt = reconnectAttemptsRef.current + 1;
+        reconnectAttemptsRef.current = attempt;
+        const delayMs = Math.min(15000, 1000 * Math.pow(2, Math.min(attempt - 1, 4)));
+        setWsStatus('reconnecting');
+        reconnectTimerRef.current = setTimeout(connect, delayMs);
+      };
+
+      socket.onerror = () => {
+        // Browser will also invoke onclose right after onerror
+      };
+    };
+
+    connect();
+
+    return () => {
+      isDisposed = true;
+      cleanupSocketTimers();
+      if (wsRef.current) {
+        try {
+          wsRef.current.close(1000, 'Provider cleanup');
+        } catch {
+          // ignore
+        }
+        wsRef.current = null;
+      }
+    };
+  }, [hasSovereignSession, currentUserId, deliverLocalAlertEffects, wsConnectNonce]);
+
+  const reconnectWebSocket = useCallback(() => {
+    reconnectAttemptsRef.current = 0;
+    if (wsRef.current) {
+      try {
+        wsRef.current.close(1000, 'Manual reconnect');
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+    setWsConnectNonce((n) => n + 1);
+  }, []);
+
+  // Update preferences with Firestore & local sync
+  const updatePreferences = useCallback(
+    async (updates: Partial<NotificationPreferences>) => {
+      setPreferences((prev) => {
+        const next: NotificationPreferences = {
+          ...prev,
+          ...updates,
+          updatedAt: new Date().toISOString(),
+        };
+
+        const localKey = `neoxz_notif_prefs_${currentUserId}`;
+        localStorage.setItem(localKey, JSON.stringify(next));
+
+        const fbUser = auth.currentUser;
+        if (fbUser && isAuthorizedPrincipalUser(fbUser)) {
+          setDoc(
+            doc(db, 'notificationPreferences', fbUser.uid),
+            toFirestorePreferences(next, fbUser.uid)
+          ).catch((err) => {
+            console.warn('Failed saving notification preferences to Firestore:', err);
+          });
+        }
+        return next;
+      });
+    },
+    [currentUserId]
+  );
 
   // Request browser desktop push permission
   const requestPermission = useCallback(async (): Promise<boolean> => {
@@ -234,41 +661,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const permission = await Notification.requestPermission();
       setPermissionStatus(permission as PushPermissionStatus);
       const isGranted = permission === 'granted';
-      
-      // Update pushEnabled preference accordingly
       await updatePreferences({ pushEnabled: isGranted });
       return isGranted;
     } catch (e) {
       console.warn('Push permission request error:', e);
       return false;
     }
-  }, []);
+  }, [updatePreferences]);
 
-  // Update preferences with Firestore & local sync
-  const updatePreferences = useCallback(
-    async (updates: Partial<NotificationPreferences>) => {
-      setPreferences((prev) => {
-        const next: NotificationPreferences = {
-          ...prev,
-          ...updates,
-          updatedAt: new Date().toISOString()
-        };
-
-        const localKey = `neoxz_notif_prefs_${currentUserId}`;
-        localStorage.setItem(localKey, JSON.stringify(next));
-
-        if (auth.currentUser) {
-          setDoc(doc(db, 'notificationPreferences', auth.currentUser.uid), next).catch((err) => {
-            console.warn('Failed saving notification preferences to Firestore:', err);
-          });
-        }
-        return next;
-      });
-    },
-    [currentUserId]
-  );
-
-  // Dispatch a notification across configured delivery channels
+  // Dispatch a notification through the server hub (broadcasts via WebSocket) + Firestore mirror
   const dispatchNotification = useCallback(
     async (notifData: {
       title: string;
@@ -276,15 +677,16 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       category: NotificationCategory;
       linkTab?: string;
       actionLabel?: string;
+      source?: string;
     }) => {
-      // Check user preferences for category
-      if (notifData.category === 'important_event' && !preferences.importantEvents) return;
-      if (notifData.category === 'new_feature' && !preferences.newFeatures) return;
-      if (notifData.category === 'recommendation' && !preferences.recommendations) return;
+      if (!isCategoryAllowed(notifData.category)) return;
 
-      const uid = auth.currentUser?.uid || 'sovereign-guest';
+      const uid =
+        auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)
+          ? auth.currentUser.uid
+          : 'sovereign-node-neilbalog07';
       const newId = `notif-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-      const newNotif: AppNotification = {
+      const fallbackNotif: AppNotification = {
         id: newId,
         userId: uid,
         title: notifData.title,
@@ -293,86 +695,117 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         read: false,
         timestamp: new Date().toISOString(),
         linkTab: notifData.linkTab,
-        actionLabel: notifData.actionLabel
+        actionLabel: notifData.actionLabel,
+        source: notifData.source,
       };
 
-      // 1. Update state & localStorage
-      setNotifications((prev) => {
-        const updated = [newNotif, ...prev];
-        localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(updated));
-        return updated;
-      });
+      const token = getSovereignBackendToken();
+      if (token) {
+        try {
+          const resp = await fetch('/api/notifications/dispatch', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-NEOXZ-Sovereign-Token': token,
+            },
+            body: JSON.stringify({
+              id: newId,
+              userId: uid,
+              title: notifData.title,
+              message: notifData.message,
+              category: notifData.category,
+              linkTab: notifData.linkTab,
+              actionLabel: notifData.actionLabel,
+              source: notifData.source || 'client-dispatch',
+            }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            const serverNotif: AppNotification = data.notification || fallbackNotif;
+            const isNew = !seenIdsRef.current.has(serverNotif.id);
+            seenIdsRef.current.add(serverNotif.id);
 
-      // 2. Play Audio Chime if enabled
-      if (preferences.soundEnabled) {
-        soundFX.playChime(notifData.category);
-      }
-
-      // 3. Show In-App Toast if enabled
-      if (preferences.toastsEnabled) {
-        setActiveToast(newNotif);
-      }
-
-      // 4. Send Browser Desktop Push if granted and enabled
-      if (preferences.pushEnabled && typeof window !== 'undefined' && 'Notification' in window) {
-        if (Notification.permission === 'granted') {
-          try {
-            const browserNotif = new Notification(newNotif.title, {
-              body: newNotif.message,
-              icon: '/favicon.ico',
-              tag: newNotif.id
+            setNotifications((prev) => {
+              if (prev.some((n) => n.id === serverNotif.id)) return prev;
+              const next = sortNewestFirst([serverNotif, ...prev]).slice(0, 150);
+              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              return next;
             });
-            browserNotif.onclick = () => {
-              window.focus();
-              if (newNotif.linkTab && navigateTabFn) {
-                navigateTabFn(newNotif.linkTab);
-              }
-              browserNotif.close();
-            };
-          } catch (err) {
-            console.warn('Native notification invocation failed:', err);
+
+            if (isNew) {
+              deliverLocalAlertEffects(serverNotif);
+            }
+
+            if (auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)) {
+              setDoc(
+                doc(db, 'notifications', serverNotif.id),
+                toFirestoreNotification(serverNotif, auth.currentUser.uid)
+              ).catch((err) => {
+                console.warn('Saving notification to Firestore warning:', err);
+              });
+            }
+            return;
           }
+        } catch (err) {
+          console.warn('Server notification dispatch fallback notice:', err);
         }
       }
 
-      // 5. Persist to Firestore
-      if (auth.currentUser) {
+      // Local + Firestore fallback when backend token is unavailable
+      seenIdsRef.current.add(fallbackNotif.id);
+      setNotifications((prev) => {
+        const updated = sortNewestFirst([fallbackNotif, ...prev]).slice(0, 150);
+        localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(updated));
+        return updated;
+      });
+      deliverLocalAlertEffects(fallbackNotif);
+
+      if (auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)) {
         try {
-          await setDoc(doc(db, 'notifications', newId), newNotif);
+          await setDoc(
+            doc(db, 'notifications', fallbackNotif.id),
+            toFirestoreNotification(fallbackNotif, auth.currentUser.uid)
+          );
         } catch (err) {
           console.warn('Saving notification to Firestore warning:', err);
         }
       }
     },
-    [preferences, currentUserId, navigateTabFn]
+    [currentUserId, deliverLocalAlertEffects, isCategoryAllowed]
   );
 
-  // Trigger test alerts for each category
+  // Trigger test alerts for each category via server WebSocket broadcast
   const triggerTestNotification = useCallback(
     async (category: NotificationCategory) => {
       if (category === 'important_event') {
         await dispatchNotification({
           title: 'DSS Real-time Node Handshake',
-          message: 'Zero-latency node synchronization handshake executed across Asian Cloud Run container node and Firestore ledger.',
+          message:
+            'Zero-latency node synchronization handshake executed across WebSocket channel and Sovereign ledger.',
           category: 'important_event',
           linkTab: 'dashboard',
-          actionLabel: 'Inspect Metrics'
+          actionLabel: 'Inspect Metrics',
+          source: 'test-push',
         });
       } else if (category === 'new_feature') {
         await dispatchNotification({
           title: 'Quantum Hardware Transpiler v4 Released',
-          message: 'Upgraded Qiskit pulse calibration enables automated error mitigation on Heron 133Q processors.',
+          message:
+            'Upgraded Qiskit pulse calibration enables automated error mitigation on Heron 133Q processors.',
           category: 'new_feature',
           linkTab: 'quantum',
-          actionLabel: 'View Quantum Tab'
+          actionLabel: 'View Quantum Tab',
+          source: 'test-push',
         });
       } else {
         await dispatchNotification({
           title: 'Personalized Core Recommendation',
-          message: 'Activating OpenTelemetry streaming in Bindplane will enhance anomaly detection speed by 42%.',
+          message:
+            'Activating OpenTelemetry streaming in Bindplane will enhance anomaly detection speed by 42%.',
           category: 'recommendation',
           linkTab: 'bindplane',
-          actionLabel: 'Configure OTel'
+          actionLabel: 'Configure OTel',
+          source: 'test-push',
         });
       }
     },
@@ -387,12 +820,24 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         return next;
       });
 
-      if (auth.currentUser) {
+      const token = getSovereignBackendToken();
+      if (token) {
+        fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+          method: 'PATCH',
+          headers: { 'X-NEOXZ-Sovereign-Token': token },
+        }).catch(() => {});
+      }
+
+      if (auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)) {
         try {
           const docRef = doc(db, 'notifications', id);
           const snap = await getDoc(docRef);
           if (snap.exists()) {
-            await setDoc(docRef, { ...snap.data(), read: true });
+            const existing = snap.data() as AppNotification;
+            await setDoc(
+              docRef,
+              toFirestoreNotification({ ...existing, read: true }, auth.currentUser.uid)
+            );
           }
         } catch (e) {
           console.warn('Failed marking notification read in Firestore:', e);
@@ -409,11 +854,23 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return next;
     });
 
-    if (auth.currentUser) {
+    const token = getSovereignBackendToken();
+    if (token) {
+      fetch('/api/notifications/read-all', {
+        method: 'POST',
+        headers: { 'X-NEOXZ-Sovereign-Token': token },
+      }).catch(() => {});
+    }
+
+    const fbUser = auth.currentUser;
+    if (fbUser && isAuthorizedPrincipalUser(fbUser)) {
       notifications.forEach(async (n) => {
         if (!n.read) {
           try {
-            await setDoc(doc(db, 'notifications', n.id), { ...n, read: true });
+            await setDoc(
+              doc(db, 'notifications', n.id),
+              toFirestoreNotification({ ...n, read: true }, fbUser.uid)
+            );
           } catch (e) {
             console.warn('Mark all as read sync warning:', e);
           }
@@ -430,7 +887,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         return next;
       });
 
-      if (auth.currentUser) {
+      const token = getSovereignBackendToken();
+      if (token) {
+        fetch(`/api/notifications/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { 'X-NEOXZ-Sovereign-Token': token },
+        }).catch(() => {});
+      }
+
+      if (auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)) {
         try {
           await deleteDoc(doc(db, 'notifications', id));
         } catch (e) {
@@ -446,7 +911,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setNotifications([]);
     localStorage.removeItem(`neoxz_notifications_${currentUserId}`);
 
-    if (auth.currentUser) {
+    const token = getSovereignBackendToken();
+    if (token) {
+      fetch('/api/notifications', {
+        method: 'DELETE',
+        headers: { 'X-NEOXZ-Sovereign-Token': token },
+      }).catch(() => {});
+    }
+
+    if (auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)) {
       for (const n of toDelete) {
         try {
           await deleteDoc(doc(db, 'notifications', n.id));
@@ -470,6 +943,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         unreadCount,
         preferences,
         permissionStatus,
+        wsStatus,
+        activeClients,
+        lastSyncedAt,
+        reconnectWebSocket,
         requestPermission,
         updatePreferences,
         markAsRead,
@@ -485,7 +962,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         isPreferencesModalOpen,
         setIsPreferencesModalOpen,
         onNavigateTab: navigateTabFn,
-        setOnNavigateTab: (fn) => setNavigateTabFn(() => fn)
+        setOnNavigateTab: (fn) => setNavigateTabFn(() => fn),
       }}
     >
       {children}

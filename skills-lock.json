@@ -1,6 +1,12 @@
 {
   "version": 2,
   "skills": {
+    "android-cli": {
+      "source": "android/android-cli-plugin",
+      "sourceType": "github",
+      "skillPath": "plugins/android-cli-claude/skills/android-cli/SKILL.md",
+      "computedHash": "d53f24079877c8fc69b7a6115a77a76c8c7f40716ba089fd738c10514bf11d4c"
+    },
     "modern-web-guidance": {
       "source": "GoogleChrome/modern-web-guidance",
       "sourceType": "github",

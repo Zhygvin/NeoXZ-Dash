@@ -1,0 +1,15 @@
+{
+  "name": "android-cli-plugin",
+  "description": "Core tools and knowledge required to develop for Android.",
+  "owner": {
+    "name": "Google / Android",
+    "url": "https://github.com/android"
+  },
+  "plugins": [
+    {
+      "name": "android-cli",
+      "source": "./.agents/plugins/android-cli",
+      "description": "Core tools and knowledge required to develop for Android."
+    }
+  ]
+}

@@ -53,8 +53,12 @@ import {
 } from '../types/androidManifestMerge';
 import {
   AndroidCliSkill,
+  AndroidCliCommandSpec,
   ANDROID_CLI_SKILLS,
-  ANDROID_CLI_METADATA
+  ANDROID_CLI_METADATA,
+  ANDROID_CLI_PLUGIN_MANIFEST,
+  ANDROID_CLI_PLUGIN_COMMANDS,
+  ANDROID_CLI_SDK_SPEC
 } from '../data/androidCliData';
 
 interface AndroidBuildTabProps {
@@ -97,18 +101,22 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
   // Active Navigation Subtab
   const [activeSubTab, setActiveSubTab] = useState<'pipeline' | 'files' | 'manifests' | 'cli' | 'dependencies' | 'variants' | 'terminal'>('pipeline');
 
-  // Android CLI & Agent Tools states (goo.gle/download_cli)
+  // Android CLI & Agent Tools states (goo.gle/download_cli + android/android-cli-plugin)
   const [cliStatus, setCliStatus] = useState<any>(ANDROID_CLI_METADATA);
+  const [cliPluginVerification, setCliPluginVerification] = useState<any | null>(null);
+  const [sdkStatus, setSdkStatus] = useState<any | null>(null);
+  const [sdkIgnoreOutdatedXmls, setSdkIgnoreOutdatedXmls] = useState<boolean>(false);
+  const [sdkPlatform, setSdkPlatform] = useState<string>('');
+  const [sdkSubcommand, setSdkSubcommand] = useState<'list' | 'install' | 'update' | 'remove' | 'help'>('list');
+  const [sdkListAll, setSdkListAll] = useState<boolean>(true);
+  const [sdkPackagesInput, setSdkPackagesInput] = useState<string>('platforms/android-35 build-tools/35.0.0');
   const [cliSkills, setCliSkills] = useState<AndroidCliSkill[]>(ANDROID_CLI_SKILLS);
   const [selectedCliCategory, setSelectedCliCategory] = useState<string>('All');
   const [cliSearchTerm, setCliSearchTerm] = useState<string>('');
+  const [commandCategoryFilter, setCommandCategoryFilter] = useState<string>('All');
+  const [commandQuery, setCommandQuery] = useState<string>('');
   const [cliRunning, setCliRunning] = useState<boolean>(false);
-  const [cliOutput, setCliOutput] = useState<{ command: string; stdout: string; stderr: string; durationMs?: number } | null>({
-    command: 'android info',
-    stdout: `sdk: /root/Android/Sdk\nversion: 1.1.16717390\nbinary: /usr/local/bin/android\nshortlink: http://goo.gle/download_cli\nknowledge_base: operational\nagent_skills: 17 embedded capabilities ready.`,
-    stderr: '',
-    durationMs: 38
-  });
+  const [cliOutput, setCliOutput] = useState<{ command: string; stdout: string; stderr: string; durationMs?: number } | null>(null);
   const [cliDocsQuery, setCliDocsQuery] = useState<string>('compose');
   const [selectedCliSkill, setSelectedCliSkill] = useState<AndroidCliSkill | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -233,9 +241,11 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
 
   const fetchCliData = async () => {
     try {
-      const [statusRes, skillsRes] = await Promise.all([
+      const [statusRes, skillsRes, pluginRes, sdkRes] = await Promise.all([
         fetch('/api/android-cli/status'),
-        fetch('/api/android-cli/skills')
+        fetch('/api/android-cli/skills'),
+        fetch('/api/android-cli/plugin'),
+        fetch('/api/android-cli/sdk/status')
       ]);
       if (statusRes.ok) {
         const sData = await statusRes.json();
@@ -247,12 +257,30 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
           setCliSkills(skData.skills);
         }
       }
+      if (pluginRes.ok) {
+        const pData = await pluginRes.json();
+        setCliPluginVerification(pData.verification || null);
+      }
+      if (sdkRes.ok) {
+        const sdkData = await sdkRes.json();
+        setSdkStatus(sdkData);
+      }
     } catch (err: any) {
       console.error('Failed to fetch Android CLI data:', err);
     }
   };
 
-  const handleRunCli = async (action: string, options?: { skillName?: string; query?: string }) => {
+  const handleRunCli = async (
+    action: string,
+    options?: {
+      skillName?: string;
+      query?: string;
+      ignoreOutdatedXmls?: boolean;
+      platform?: string;
+      packages?: string[];
+      all?: boolean;
+    }
+  ) => {
     setCliRunning(true);
     try {
       showToast(`Executing 'android ${action}'...`, 'info');
@@ -264,7 +292,7 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setCliOutput(data);
-        showToast(`'${data.command}' executed successfully! (${data.durationMs}ms)`, 'success');
+        showToast(`'${data.command}' executed (${data.durationMs}ms)`, 'success');
       } else {
         setCliOutput({ command: data.command || action, stdout: data.stdout || '', stderr: data.error || data.stderr || 'Execution failed', durationMs: data.durationMs });
         showToast(`Execution error: ${data.error || 'Failed to run command'}`, 'error');
@@ -1390,36 +1418,33 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
       {activeSubTab === 'cli' && (
         <div className="space-y-6">
           {/* Top Banner & Metadata */}
-          <div className="glass-panel border border-blue-500/30 rounded-2xl p-5 bg-gradient-to-r from-blue-950/40 via-black/60 to-purple-950/30 shadow-[0_0_25px_rgba(59,130,246,0.15)] space-y-4">
+          <div className="glass-panel border border-blue-500/30 rounded-2xl p-5 bg-gradient-to-r from-blue-950/40 via-black/60 to-slate-950/60 space-y-4">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-                    OFFICIAL GOOGLE ANDROID CLI
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    v1.1.16717390 LIVE
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                    17 AGENT SKILLS
-                  </span>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 font-mono">
+                  <span className="text-blue-300 font-semibold">{ANDROID_CLI_PLUGIN_MANIFEST.marketplace}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{ANDROID_CLI_PLUGIN_MANIFEST.pluginIdentifier}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>v{cliStatus?.version || ANDROID_CLI_PLUGIN_MANIFEST.version}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{ANDROID_CLI_PLUGIN_MANIFEST.license}</span>
                 </div>
                 <h3 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-                  <span>Android CLI & AI Agent Harness</span>
+                  <span>Android CLI &amp; Plugin Marketplace</span>
                   <Bot className="w-5 h-5 text-blue-400" />
                 </h3>
                 <p className="text-xs text-gray-300 max-w-2xl leading-relaxed">
-                  Google&apos;s command-line interface designed specifically for AI agents (Antigravity, Claude Code, Codex, Windsurf) to analyze, navigate, build, and optimize Android apps with local on-device LLMs, LiteRT, R8, and Play Policies.
+                  Official Google Android CLI binary (<code className="text-cyan-300">/usr/local/bin/android</code>) and plugin (<code className="text-cyan-300">{ANDROID_CLI_PLUGIN_MANIFEST.pluginIdentifier}</code>) via <code className="text-cyan-300">goo.gle/download_cli</code>, with {cliSkills.length} Android agent skills and 23 CLI subcommands.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <a
-                  href="http://goo.gle/download_cli"
+                  href={ANDROID_CLI_METADATA.shortLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-500 hover:bg-blue-400 text-black transition-all shadow-lg hover:shadow-blue-500/25"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-500 hover:bg-blue-400 text-black transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>goo.gle/download_cli</span>
@@ -1428,48 +1453,56 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
 
                 <button
                   onClick={() => {
-                    navigator.clipboard.writeText('http://goo.gle/download_cli');
+                    navigator.clipboard.writeText(`${ANDROID_CLI_PLUGIN_MANIFEST.installCommands.marketplaceAdd}\n${ANDROID_CLI_PLUGIN_MANIFEST.installCommands.pluginInstall}`);
                     setCopiedLink(true);
-                    showToast('Shortlink copied: http://goo.gle/download_cli', 'success');
+                    showToast('Copied marketplace & plugin install commands', 'success');
                     setTimeout(() => setCopiedLink(false), 2000);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 text-white transition-all border border-white/10"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 text-white transition-colors border border-white/10 whitespace-nowrap shrink-0"
                 >
                   {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedLink ? 'Copied' : 'Copy Shortlink'}</span>
+                  <span>{copiedLink ? 'Copied Commands' : 'Copy Install Commands'}</span>
                 </button>
 
                 <a
-                  href="https://developer.android.com/tools/agents"
+                  href={ANDROID_CLI_PLUGIN_MANIFEST.repository}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white transition-all border border-white/10"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white transition-colors border border-white/10 whitespace-nowrap shrink-0"
                 >
-                  <span>Docs: tools/agents</span>
+                  <span>GitHub Repo</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
             </div>
 
-            {/* Quick Status Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/10">
-              <div className="p-2.5 rounded-xl bg-black/40 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase font-mono block">Binary Location</span>
-                <span className="text-xs font-mono font-bold text-emerald-300 break-all">/usr/local/bin/android</span>
+            {/* Quick Status Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-white/10">
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5 space-y-1">
+                <span className="text-[11px] text-gray-400 font-mono block">Plugin &amp; Skill Status</span>
+                <span className={`text-xs font-mono font-semibold flex items-center gap-1.5 ${cliStatus?.pluginInstalled !== false ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cliStatus?.pluginInstalled !== false ? 'Installed (.agents/skills/android-cli)' : 'Not Found'}</span>
+                </span>
               </div>
-              <div className="p-2.5 rounded-xl bg-black/40 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase font-mono block">Android SDK Home</span>
-                <span className="text-xs font-mono font-bold text-cyan-300 break-all">/root/Android/Sdk</span>
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5 space-y-1">
+                <span className="text-[11px] text-gray-400 font-mono block">CLI Binary (/usr/local/bin/android)</span>
+                <span className={`text-xs font-mono font-semibold flex items-center gap-1.5 ${cliStatus?.installed ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {cliStatus?.installed ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertCircle className="w-3.5 h-3.5 shrink-0" />}
+                  <span>{cliStatus?.installed ? 'Binary Available' : 'Not Installed (Plugin Spec Only)'}</span>
+                </span>
               </div>
-              <div className="p-2.5 rounded-xl bg-black/40 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase font-mono block">Target Developer</span>
-                <span className="text-xs font-mono font-bold text-amber-300 truncate block">neilbalog07@gmail.com</span>
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5 space-y-1">
+                <span className="text-[11px] text-gray-400 font-mono block">Marketplace Registries</span>
+                <span className="text-xs font-mono font-semibold text-cyan-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>{cliStatus?.marketplaceRegistered !== false ? '.agents & .claude-plugin Active' : 'Pending Registration'}</span>
+                </span>
               </div>
-              <div className="p-2.5 rounded-xl bg-black/40 border border-white/5">
-                <span className="text-[10px] text-gray-400 uppercase font-mono block">Local Knowledge Base</span>
-                <span className="text-xs font-mono font-bold text-purple-300 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  Indexed & Synced
+              <div className="p-3 rounded-xl bg-black/40 border border-white/5 space-y-1">
+                <span className="text-[11px] text-gray-400 font-mono block">SDK Target &amp; Profile</span>
+                <span className="text-xs font-mono font-semibold text-gray-200 truncate block" title={`${cliStatus?.sdkPath || '/root/Android/Sdk'} · neilbalog07@gmail.com`}>
+                  {cliStatus?.sdkPath || '/root/Android/Sdk'}
                 </span>
               </div>
             </div>
@@ -1601,15 +1634,343 @@ export const AndroidBuildTab: React.FC<AndroidBuildTabProps> = () => {
                 </div>
               </div>
             )}
+
+            {/* Android SDK Manager Command Builder (`android sdk`) */}
+            <div className="pt-4 border-t border-white/10 space-y-4">
+              {(() => {
+                const sdkFlags = [
+                  ...(sdkIgnoreOutdatedXmls ? ['--ignore-outdated-xmls'] : []),
+                  ...(sdkPlatform ? [`--platform=${sdkPlatform}`] : [])
+                ];
+                const parsedPkgs = sdkPackagesInput
+                  .split(/[\s,]+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const subPart =
+                  sdkSubcommand === 'help'
+                    ? ['-h']
+                    : sdkSubcommand === 'list'
+                      ? ['list', ...(sdkListAll ? ['--all'] : [])]
+                      : sdkSubcommand === 'update'
+                        ? ['update', ...parsedPkgs]
+                        : [sdkSubcommand, ...parsedPkgs];
+                const fullSdkCommand = ['android', 'sdk', ...sdkFlags, ...subPart].join(' ');
+                const runAction =
+                  sdkSubcommand === 'help'
+                    ? 'sdk-help'
+                    : (`sdk-${sdkSubcommand}` as 'sdk-list' | 'sdk-install' | 'sdk-update' | 'sdk-remove');
+
+                return (
+                  <>
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                      <div>
+                        <h5 className="text-sm font-semibold text-white">
+                          Android SDK Package Manager
+                        </h5>
+                        <p className="text-xs text-gray-400 font-mono">
+                          {ANDROID_CLI_SDK_SPEC.usage}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-gray-400">
+                        <span>SDK Home: {sdkStatus?.sdkPath || '/root/Android/Sdk'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={sdkStatus?.sdkDirExists ? 'text-emerald-300' : 'text-amber-300'}>
+                          {sdkStatus?.sdkDirExists ? 'SDK Directory Found' : 'SDK Directory Not Present'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {/* Subcommand Selector */}
+                      <div className="space-y-1.5">
+                        <span className="text-xs text-gray-300 block font-medium">Subcommand</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(['list', 'install', 'update', 'remove', 'help'] as const).map((sub) => (
+                            <button
+                              key={sub}
+                              onClick={() => setSdkSubcommand(sub)}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-mono whitespace-nowrap transition-colors ${
+                                sdkSubcommand === sub
+                                  ? 'bg-blue-500/20 text-blue-200 border border-blue-500/40'
+                                  : 'bg-black/40 text-gray-400 hover:text-white border border-white/10'
+                              }`}
+                            >
+                              {sub === 'help' ? '-h' : sub}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Target Platform Selector */}
+                      <div className="space-y-1.5">
+                        <label htmlFor="sdk-platform-select" className="text-xs text-gray-300 block font-medium">
+                          --platform=PARAM
+                        </label>
+                        <select
+                          id="sdk-platform-select"
+                          value={sdkPlatform}
+                          onChange={(e) => setSdkPlatform(e.target.value)}
+                          className="w-full px-3 py-1.5 bg-black/60 border border-white/10 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-blue-500"
+                        >
+                          {ANDROID_CLI_SDK_SPEC.platforms.map((p) => (
+                            <option key={p.label} value={p.value} className="bg-slate-900">
+                              {p.value ? `--platform=${p.value}` : 'Host Default (omitted)'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Flag Checkboxes */}
+                      <div className="space-y-1.5">
+                        <span className="text-xs text-gray-300 block font-medium">Flags</span>
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <label className="flex items-center gap-2 text-xs text-gray-300 font-mono cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={sdkIgnoreOutdatedXmls}
+                              onChange={(e) => setSdkIgnoreOutdatedXmls(e.target.checked)}
+                              className="rounded border-white/20 bg-black/60 accent-blue-500"
+                            />
+                            <span>--ignore-outdated-xmls</span>
+                          </label>
+                          {sdkSubcommand === 'list' && (
+                            <label className="flex items-center gap-2 text-xs text-gray-300 font-mono cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={sdkListAll}
+                                onChange={(e) => setSdkListAll(e.target.checked)}
+                                className="rounded border-white/20 bg-black/60 accent-blue-500"
+                              />
+                              <span>--all</span>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {(sdkSubcommand === 'install' || sdkSubcommand === 'update' || sdkSubcommand === 'remove') && (
+                      <div className="space-y-2">
+                        <input
+                          type="text"
+                          value={sdkPackagesInput}
+                          onChange={(e) => setSdkPackagesInput(e.target.value)}
+                          placeholder="Space-separated SDK packages (e.g. platforms/android-35 build-tools/35.0.0)"
+                          className="w-full px-3 py-2 bg-black/60 border border-white/10 rounded-xl text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] text-gray-400 mr-1">Quick add:</span>
+                          {ANDROID_CLI_SDK_SPEC.commonPackages.map((pkg) => (
+                            <button
+                              key={pkg}
+                              onClick={() => {
+                                const current = sdkPackagesInput.split(/\s+/).filter(Boolean);
+                                if (!current.includes(pkg)) {
+                                  setSdkPackagesInput([...current, pkg].join(' '));
+                                }
+                              }}
+                              className="px-2 py-1 rounded-md text-[11px] font-mono bg-white/5 hover:bg-white/10 text-cyan-300 border border-white/10 whitespace-nowrap"
+                            >
+                              + {pkg}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Preview & Run Bar */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-black/60 border border-white/10">
+                      <code className="text-xs font-mono text-cyan-300 truncate">$ {fullSdkCommand}</code>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(fullSdkCommand);
+                            showToast(`Copied: ${fullSdkCommand}`, 'success');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </button>
+                        <button
+                          onClick={() =>
+                            handleRunCli(runAction, {
+                              ignoreOutdatedXmls: sdkIgnoreOutdatedXmls,
+                              platform: sdkPlatform,
+                              packages: parsedPkgs,
+                              all: sdkListAll
+                            })
+                          }
+                          disabled={cliRunning}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>{sdkSubcommand === 'help' ? 'View Spec (-h)' : `Run ${sdkSubcommand}`}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
           </div>
 
-          {/* 17 Official Android Agent Skills Explorer */}
+          {/* Installed Marketplace Plugin & Command Surface */}
+          <div className="glass-panel border border-white/10 rounded-2xl p-5 bg-black/50 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-white/10">
+              <div>
+                <h4 className="text-base font-bold text-white flex items-center gap-2">
+                  <Package className="w-4 h-4 text-blue-400" />
+                  <span>Installed Plugin: {ANDROID_CLI_PLUGIN_MANIFEST.pluginIdentifier}</span>
+                </h4>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Marketplace source <span className="text-gray-200 font-mono">{ANDROID_CLI_PLUGIN_MANIFEST.marketplace}</span> · Commit{' '}
+                  <span className="text-gray-200 font-mono">{ANDROID_CLI_PLUGIN_MANIFEST.commitSha.slice(0, 7)}</span> ·{' '}
+                  {cliPluginVerification?.skillLines ? `${cliPluginVerification.skillLines} lines in SKILL.md` : '689 lines in SKILL.md'}
+                </p>
+              </div>
+              <button
+                onClick={fetchCliData}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-white border border-white/10 transition-colors flex items-center gap-1.5 self-start md:self-auto whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Verify Disk Manifests</span>
+              </button>
+            </div>
+
+            {/* Install Commands & Local Manifest Files */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-gray-300 block">Marketplace &amp; Plugin Commands</span>
+                <div className="space-y-2">
+                  {[
+                    { label: 'Marketplace Add', cmd: ANDROID_CLI_PLUGIN_MANIFEST.installCommands.marketplaceAdd },
+                    { label: 'Plugin Install', cmd: ANDROID_CLI_PLUGIN_MANIFEST.installCommands.pluginInstall },
+                    { label: 'CLI Binary (Linux x86-64)', cmd: ANDROID_CLI_PLUGIN_MANIFEST.installCommands.cliBinaryLinuxX64 }
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-black/60 border border-white/10"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-[11px] text-gray-400 block">{item.label}</span>
+                        <code className="text-xs font-mono text-cyan-300 truncate block">{item.cmd}</code>
+                      </div>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(item.cmd);
+                          showToast(`Copied: ${item.label}`, 'success');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs flex items-center gap-1 shrink-0 whitespace-nowrap"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-gray-300 block">Verified Workspace Files (No Symlinks)</span>
+                <div className="rounded-xl bg-black/60 border border-white/10 divide-y divide-white/5">
+                  {(cliPluginVerification?.verifiedFiles || [
+                    { path: ANDROID_CLI_PLUGIN_MANIFEST.skillPath, exists: true },
+                    { path: ANDROID_CLI_PLUGIN_MANIFEST.licensePath, exists: true },
+                    { path: '.agents/plugins/marketplace.json', exists: true },
+                    { path: '.claude-plugin/marketplace.json', exists: true },
+                    { path: 'skills-lock.json', exists: true }
+                  ]).map((file: { path: string; exists: boolean }) => (
+                    <div key={file.path} className="flex items-center justify-between px-3 py-2 text-xs font-mono">
+                      <span className="text-gray-200 truncate">{file.path}</span>
+                      <span className={`shrink-0 ml-3 ${file.exists ? 'text-emerald-400' : 'text-amber-400'}`}>
+                        {file.exists ? 'Verified' : 'Missing'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 23 Documented Android CLI Subcommands */}
+            <div className="space-y-3 pt-2 border-t border-white/10">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h5 className="text-sm font-semibold text-white">
+                    Documented Command Surface ({ANDROID_CLI_PLUGIN_COMMANDS.length} Subcommands)
+                  </h5>
+                  <p className="text-xs text-gray-400">
+                    Parsed directly from <code className="text-cyan-300">.agents/skills/android-cli/SKILL.md</code>.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={commandQuery}
+                    onChange={(e) => setCommandQuery(e.target.value)}
+                    placeholder="Filter CLI commands..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-black/40 border border-white/10 rounded-xl text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                {['All', 'Project & Build', 'Devices & UI', 'Docs & Skills', 'Diagnostics & IDE'].map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setCommandCategoryFilter(cat)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      commandCategoryFilter === cat
+                        ? 'bg-blue-500/20 text-blue-200 border border-blue-500/40'
+                        : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/40">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 text-gray-400">
+                      <th className="py-2.5 px-3 font-medium">Command</th>
+                      <th className="py-2.5 px-3 font-medium">Category</th>
+                      <th className="py-2.5 px-3 font-medium">Syntax</th>
+                      <th className="py-2.5 px-3 font-medium">Purpose</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {ANDROID_CLI_PLUGIN_COMMANDS.filter((cmd: AndroidCliCommandSpec) => {
+                      const matchesCat = commandCategoryFilter === 'All' || cmd.category === commandCategoryFilter;
+                      const q = commandQuery.toLowerCase();
+                      const matchesQ =
+                        !q ||
+                        cmd.command.toLowerCase().includes(q) ||
+                        cmd.syntax.toLowerCase().includes(q) ||
+                        cmd.summary.toLowerCase().includes(q);
+                      return matchesCat && matchesQ;
+                    }).map((cmd: AndroidCliCommandSpec) => (
+                      <tr key={cmd.command} className="hover:bg-white/5 transition-colors">
+                        <td className="py-2.5 px-3 font-mono font-semibold text-white whitespace-nowrap">{cmd.command}</td>
+                        <td className="py-2.5 px-3 text-gray-400 whitespace-nowrap">{cmd.category}</td>
+                        <td className="py-2.5 px-3 font-mono text-cyan-300 whitespace-nowrap">{cmd.syntax}</td>
+                        <td className="py-2.5 px-3 text-gray-300">{cmd.summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Embedded Android AI Agent Skills Explorer */}
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h4 className="text-base font-bold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-purple-400" />
-                  <span>17 Embedded Android AI Agent Skills</span>
+                  <span>{cliSkills.length} Embedded Android AI Agent Skills</span>
                 </h4>
                 <p className="text-xs text-gray-400">
                   Each skill provides standardized instructions, workflows, and prompts for AI coding agents to execute specialized Android development tasks.

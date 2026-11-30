@@ -504,6 +504,472 @@
         "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["designId", "artifactUuid", "displayTitle", "ductVelocityMs", "plenumPressureKpa", "statorPitchDeg", "diffuserExpansionRatio", "netLiftForceN", "liftToDragRatio", "activeTierId", "projectedArrUsd", "walletPayLink", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "founderDeveloperProfile": {
+      "title": "FounderDeveloperProfile",
+      "description": "Synchronized Google Developer Program Founder Creators profile (https://g.dev/NEOXZ -> https://me.developers.google.com/u/NEOXZ) bound across NEOXZ Engineering platforms",
+      "type": "object",
+      "properties": {
+        "profileId": { "type": "string", "maxLength": 128 },
+        "handle": { "type": "string", "maxLength": 64 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "programRole": { "type": "string", "maxLength": 160 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "vanityUrl": { "type": "string", "maxLength": 256 },
+        "redirectHopUrl": { "type": "string", "maxLength": 256 },
+        "canonicalUrl": { "type": "string", "maxLength": 256 },
+        "pageTitle": { "type": "string", "maxLength": 160 },
+        "sourceMode": { "type": "string", "enum": ["LIVE_REDIRECT_VERIFIED", "CANONICAL_FALLBACK"] },
+        "httpStatus": { "type": "integer" },
+        "bio": { "type": "string", "maxLength": 1024 },
+        "organization": { "type": "string", "maxLength": 160 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "specialties": { "type": "array", "items": { "type": "string" } },
+        "badges": { "type": "array", "items": { "type": "string" } },
+        "syncedPlatformsCount": { "type": "integer" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "ingestedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "lastSyncedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["profileId", "handle", "displayName", "programRole", "enforcedBy", "vanityUrl", "redirectHopUrl", "canonicalUrl", "pageTitle", "sourceMode", "httpStatus", "bio", "organization", "projectId", "specialties", "badges", "syncedPlatformsCount", "sovereignChecksum", "ingestedAt", "lastSyncedAt"]
+    },
+    "founderCreatorCollaboration": {
+      "title": "FounderCreatorCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen cross-platform collaboration synthesis anchored to g.dev/NEOXZ and Sovereign Principal neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["cross_platform_identity", "developer_ecosystem", "cloud_distribution", "monetization_gtm"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "platformRolloutSteps": { "type": "array", "items": { "type": "string" } },
+        "recommendedSpecialties": { "type": "array", "items": { "type": "string" } },
+        "integrationSynergies": { "type": "array", "items": { "type": "string" } },
+        "nextMilestone": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "platformRolloutSteps", "recommendedSpecialties", "integrationSynergies", "nextMilestone", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "governanceComplianceSnapshot": {
+      "title": "GovernanceComplianceSnapshot",
+      "description": "Immutable point-in-time snapshot of Firebase Hosting & Agent Skills, EDUCAUSE HECVAT 4 (HECVQT), Google Cloud Active Assist, and BSI C5:2020 readiness",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "hecvatVerifiedCount": { "type": "integer" },
+        "hecvatTotalCount": { "type": "integer" },
+        "activeAssistOpenCount": { "type": "integer" },
+        "activeAssistSavingsUsd": { "type": "number" },
+        "bsiC5ImplementedCount": { "type": "integer" },
+        "bsiC5TotalCriteria": { "type": "integer" },
+        "hostingSkillsCount": { "type": "integer" },
+        "hostingBuildReady": { "type": "boolean" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "projectId", "hecvatVerifiedCount", "hecvatTotalCount", "activeAssistOpenCount", "activeAssistSavingsUsd", "bsiC5ImplementedCount", "bsiC5TotalCriteria", "hostingSkillsCount", "hostingBuildReady", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "activeAssistAction": {
+      "title": "ActiveAssistAction",
+      "description": "Google Cloud Active Assist recommendation lifecycle state tracking for neoxz-core-alpha-v16-pro",
+      "type": "object",
+      "properties": {
+        "actionId": { "type": "string", "maxLength": 128 },
+        "recId": { "type": "string", "maxLength": 128 },
+        "pillar": { "type": "string", "enum": ["COST", "SECURITY", "IAM", "RELIABILITY", "PERFORMANCE", "SUSTAINABILITY"] },
+        "priority": { "type": "string", "enum": ["P1", "P2", "P3", "P4"] },
+        "title": { "type": "string", "maxLength": 256 },
+        "resourceTarget": { "type": "string", "maxLength": 512 },
+        "lifecycleState": { "type": "string", "enum": ["ACTIVE", "CLAIMED", "SUCCEEDED", "DISMISSED"] },
+        "estimatedMonthlySavingsUsd": { "type": "number" },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["actionId", "recId", "pillar", "priority", "title", "resourceTarget", "lifecycleState", "estimatedMonthlySavingsUsd", "enforcedBy", "updatedAt"]
+    },
+    "euLoginProfile": {
+      "title": "EuLoginProfile",
+      "description": "Synchronized European Commission EU Login (ECAS) account metadata and reconciliation status for webgate.ec.europa.eu/cas/userdata/myAccount.cgi",
+      "type": "object",
+      "properties": {
+        "profileId": { "type": "string", "maxLength": 128 },
+        "accountPortalUrl": { "type": "string", "maxLength": 512 },
+        "submittedEmail": { "type": "string", "maxLength": 160 },
+        "canonicalEmail": { "type": "string", "maxLength": 160 },
+        "emailDiscrepancyDetected": { "type": "boolean" },
+        "accountHolder": { "type": "string", "maxLength": 128 },
+        "organization": { "type": "string", "maxLength": 128 },
+        "ecasVersion": { "type": "string", "maxLength": 64 },
+        "sourceMode": { "type": "string", "enum": ["LIVE_CAS_PROBE_VERIFIED", "CANONICAL_CATALOG_READY"] },
+        "httpStatus": { "type": "integer" },
+        "casAliveStatus": { "type": "integer" },
+        "latestLoginRequestId": { "type": "string", "maxLength": 128 },
+        "synchronizedCount": { "type": "integer" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "lastProbedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["profileId", "accountPortalUrl", "submittedEmail", "canonicalEmail", "emailDiscrepancyDetected", "accountHolder", "organization", "ecasVersion", "sourceMode", "httpStatus", "casAliveStatus", "latestLoginRequestId", "synchronizedCount", "sovereignChecksum", "enforcedBy", "lastProbedAt"]
+    },
+    "euLoginCollaboration": {
+      "title": "EuLoginCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration snapshots for European Commission EU Login (ECAS) integration",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["eu_identity_reconciliation", "eidas_ai_act_compliance", "eu_funding_tenders", "cross_platform_federation"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "remediationSteps": { "type": "array", "items": { "type": "string" } },
+        "regulatoryAlignments": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "remediationSteps", "regulatoryAlignments", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "oasSpecSnapshot": {
+      "title": "OasSpecSnapshot",
+      "description": "Immutable OpenAPI Specification v3.2.1 commit verification and NEOXZ API validation snapshots",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "repository": { "type": "string", "maxLength": 128 },
+        "commitSha": { "type": "string", "maxLength": 64 },
+        "versionTag": { "type": "string", "maxLength": 32 },
+        "prNumber": { "type": "integer" },
+        "pgpVerified": { "type": "boolean" },
+        "sourceMode": { "type": "string", "enum": ["LIVE_GITHUB_VERIFIED", "CANONICAL_COMMIT_SNAPSHOT"] },
+        "pathsCount": { "type": "integer" },
+        "operationsCount": { "type": "integer" },
+        "componentsCount": { "type": "integer" },
+        "securitySchemesCount": { "type": "integer" },
+        "validationValid": { "type": "boolean" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "repository", "commitSha", "versionTag", "prNumber", "pgpVerified", "sourceMode", "pathsCount", "operationsCount", "componentsCount", "securitySchemesCount", "validationValid", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "oasCollaboration": {
+      "title": "OasCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration records for OpenAPI 3.2.1 architecture and validation",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["oas_321_migration", "security_schemes_zero_trust", "sdk_codegen_mcp", "spec_validation"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "specRecommendations": { "type": "array", "items": { "type": "string" } },
+        "securityHardeningChecks": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "specRecommendations", "securityHardeningChecks", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "sithLoveSnapshot": {
+      "title": "SithLoveSnapshot",
+      "description": "Immutable point-in-time ingested Meta AI Live Admin Dashboard (Neoxz Telemetry Dashboard) snapshot anchored to neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "artifactUuid": { "type": "string", "maxLength": 64 },
+        "assetId": { "type": "string", "maxLength": 64 },
+        "displayTitle": { "type": "string", "maxLength": 160 },
+        "aliasTitle": { "type": "string", "maxLength": 160 },
+        "servedVersion": { "type": "integer" },
+        "sourceMode": { "type": "string", "enum": ["LIVE_META_AI", "CANONICAL_CACHE"] },
+        "requestsPerSec": { "type": "integer" },
+        "computeLoadPct": { "type": "integer" },
+        "activeNodes": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "healthyModules": { "type": "integer" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "artifactUuid", "assetId", "displayTitle", "aliasTitle", "servedVersion", "sourceMode", "requestsPerSec", "computeLoadPct", "activeNodes", "latencyMs", "healthyModules", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "sithLoveCollaboration": {
+      "title": "SithLoveCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration synthesis for the Live Admin Dashboard integration",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["telemetry_integration", "governance_automation", "security_hardening", "ui_ux_unification"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "integrationPlan": { "type": "array", "items": { "type": "string" } },
+        "telemetryOptimizations": { "type": "array", "items": { "type": "string" } },
+        "securityGuardrails": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "integrationPlan", "telemetryOptimizations", "securityGuardrails", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "hpcQuantSnapshot": {
+      "title": "HpcQuantSnapshot",
+      "description": "Immutable point-in-time Google Cloud HPC for Quantitative Research ingestion & cluster simulation snapshot anchored to neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "sourceUrl": { "type": "string", "maxLength": 512 },
+        "title": { "type": "string", "maxLength": 256 },
+        "sha256Digest": { "type": "string", "maxLength": 128 },
+        "sourceMode": { "type": "string", "enum": ["LIVE_PDF_VERIFIED", "CANONICAL_CACHE"] },
+        "strategyName": { "type": "string", "maxLength": 160 },
+        "targetWorkers": { "type": "integer" },
+        "preemptiblePct": { "type": "integer" },
+        "gpuAccelerator": { "type": "string", "enum": ["None", "NVIDIA T4", "NVIDIA L4", "NVIDIA H100"] },
+        "estimatedRuntimeSec": { "type": "integer" },
+        "preemptibleOptimizedCostUsd": { "type": "number" },
+        "savingsPct": { "type": "integer" },
+        "speedupVsOnPrem": { "type": "number" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "sourceUrl", "title", "sha256Digest", "sourceMode", "strategyName", "targetWorkers", "preemptiblePct", "gpuAccelerator", "estimatedRuntimeSec", "preemptibleOptimizedCostUsd", "savingsPct", "speedupVsOnPrem", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "hpcQuantCollaboration": {
+      "title": "HpcQuantCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration synthesis for Google Cloud HPC for Quantitative Research",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["cluster_autoscaling", "quant_pipeline_integration", "gpu_alpha_acceleration", "financial_security_compliance"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "architectureSteps": { "type": "array", "items": { "type": "string" } },
+        "costOptimizations": { "type": "array", "items": { "type": "string" } },
+        "securityControls": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "architectureSteps", "costOptimizations", "securityControls", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "oidcCoreSnapshot": {
+      "title": "OidcCoreSnapshot",
+      "description": "Immutable OpenID Connect Core 1.0 Relying Party conformance and specification verification snapshot",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "sourceUrl": { "type": "string", "maxLength": 512 },
+        "title": { "type": "string", "maxLength": 256 },
+        "sha256Digest": { "type": "string", "maxLength": 128 },
+        "sourceMode": { "type": "string", "enum": ["LIVE_SPEC_VERIFIED", "CANONICAL_CACHE"] },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "issuerUrl": { "type": "string", "maxLength": 256 },
+        "preferredFlow": { "type": "string", "enum": ["code", "implicit", "hybrid", "self_issued"] },
+        "signingAlgorithm": { "type": "string", "enum": ["RS256", "ES256", "PS256"] },
+        "conformancePct": { "type": "number" },
+        "enabledFlowsCount": { "type": "integer" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "sourceUrl", "title", "sha256Digest", "sourceMode", "clientId", "issuerUrl", "preferredFlow", "signingAlgorithm", "conformancePct", "enabledFlowsCount", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "oidcCoreCollaboration": {
+      "title": "OidcCoreCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration synthesis for OpenID Connect Core 1.0",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["id_token_validation", "authorization_code_pkce", "claims_userinfo_privacy", "security_considerations"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "protocolSteps": { "type": "array", "items": { "type": "string" } },
+        "tokenValidationControls": { "type": "array", "items": { "type": "string" } },
+        "privacySafeguards": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "protocolSteps", "tokenValidationControls", "privacySafeguards", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "cloudRunMcpSnapshot": {
+      "title": "CloudRunMcpSnapshot",
+      "description": "Immutable Cloud Run MCP Server Proxy configuration, CLI provenance, and IAM tunnel snapshot",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "command": { "type": "string", "maxLength": 256 },
+        "serviceName": { "type": "string", "maxLength": 64 },
+        "region": { "type": "string", "maxLength": 64 },
+        "projectId": { "type": "string", "maxLength": 64 },
+        "localPort": { "type": "integer" },
+        "transportMode": { "type": "string", "enum": ["streamable-http", "sse"] },
+        "sourceMode": { "type": "string", "enum": ["LIVE_VERIFIED", "CANONICAL_CACHE"] },
+        "gcloudCliDetected": { "type": "boolean" },
+        "enforcedControlsPct": { "type": "number" },
+        "exposedToolsCount": { "type": "integer" },
+        "docDigest": { "type": "string", "maxLength": 128 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "command", "serviceName", "region", "projectId", "localPort", "transportMode", "sourceMode", "gcloudCliDetected", "enforcedControlsPct", "exposedToolsCount", "docDigest", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "cloudRunMcpCollaboration": {
+      "title": "CloudRunMcpCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration synthesis for Cloud Run MCP Server Proxy",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["iam_proxy_tunnel", "mcp_client_wiring", "telemetry_observability", "zero_trust_hardening"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "proxySteps": { "type": "array", "items": { "type": "string" } },
+        "iamHardeningControls": { "type": "array", "items": { "type": "string" } },
+        "clientWiringChecks": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "proxySteps", "iamHardeningControls", "clientWiringChecks", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "doNotSabotageSnapshot": {
+      "title": "DoNotSabotageSnapshot",
+      "description": "Immutable do_not_sabotage skill integrity digest and platform calibration score snapshot",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "skillName": { "type": "string", "maxLength": 64 },
+        "version": { "type": "string", "maxLength": 32 },
+        "sha256Digest": { "type": "string", "maxLength": 128 },
+        "sourceMode": { "type": "string", "enum": ["WORKSPACE_DISK_VERIFIED", "CANONICAL_FALLBACK"] },
+        "strictFidelityMode": { "type": "boolean" },
+        "preferredModelEngine": { "type": "string", "enum": ["gemini-4-hydrogen", "gemini-decision-1"] },
+        "calibrationScorePct": { "type": "number" },
+        "calibratedChecksCount": { "type": "integer" },
+        "totalChecksCount": { "type": "integer" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "skillName", "version", "sha256Digest", "sourceMode", "strictFidelityMode", "preferredModelEngine", "calibrationScorePct", "calibratedChecksCount", "totalChecksCount", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "doNotSabotageCollaboration": {
+      "title": "DoNotSabotageCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen anti-sabotage review and recalibration blueprint",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["anti_degradation_guardrails", "deterministic_telemetry", "skill_integrity_verification", "zero_trust_recalibration"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "sabotageVectors": { "type": "array", "items": { "type": "string" } },
+        "recalibrationActions": { "type": "array", "items": { "type": "string" } },
+        "verificationChecks": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "sabotageVectors", "recalibrationActions", "verificationChecks", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "cloudflareMcpSnapshot": {
+      "title": "CloudflareMcpSnapshot",
+      "description": "Immutable Cloudflare Code Mode MCP (search + execute) schema digest and isolate policy snapshot",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "schemaDigest": { "type": "string", "maxLength": 128 },
+        "sourceMode": { "type": "string", "enum": ["LIVE_SCHEMA_REACHABLE", "CANONICAL_INLINE_CACHE"] },
+        "toolCount": { "type": "integer" },
+        "indexedEndpointsCount": { "type": "integer" },
+        "allowReadOnlyOperationsOnly": { "type": "boolean" },
+        "strictStaticCodeGuard": { "type": "boolean" },
+        "tokenReductionPct": { "type": "number" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "schemaDigest", "sourceMode", "toolCount", "indexedEndpointsCount", "allowReadOnlyOperationsOnly", "strictStaticCodeGuard", "tokenReductionPct", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "cloudflareMcpCollaboration": {
+      "title": "CloudflareMcpCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen Cloudflare Code Mode MCP architecture synthesis",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["code_mode_search", "worker_isolate_execution", "token_budget_optimization", "zero_trust_api_scoping"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "codeModePatterns": { "type": "array", "items": { "type": "string" } },
+        "isolateSafeguards": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "codeModePatterns", "isolateSafeguards", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "androidCliSnapshot": {
+      "title": "AndroidCliSnapshot",
+      "description": "Immutable Android CLI (goo.gle/download_cli) installer policy and skills state snapshot",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "sourceUrl": { "type": "string", "maxLength": 256 },
+        "resolvedDocsUrl": { "type": "string", "maxLength": 256 },
+        "sourceMode": { "type": "string", "enum": ["LIVE_LINK_REACHABLE", "CANONICAL_CACHE"] },
+        "targetPlatform": { "type": "string", "enum": ["linux-x86_64", "macos-arm64", "windows-x64"] },
+        "targetAgent": { "type": "string", "enum": ["gemini-cli", "antigravity", "claude-code", "cursor", "neoxz-agent"] },
+        "minSdk": { "type": "integer" },
+        "verifyInstallerChecksum": { "type": "boolean" },
+        "allowMutatingSdkWrites": { "type": "boolean" },
+        "enabledSkillsCount": { "type": "integer" },
+        "commandsCount": { "type": "integer" },
+        "docDigest": { "type": "string", "maxLength": 128 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "sourceUrl", "resolvedDocsUrl", "sourceMode", "targetPlatform", "targetAgent", "minSdk", "verifyInstallerChecksum", "allowMutatingSdkWrites", "enabledSkillsCount", "commandsCount", "docDigest", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "androidCliCollaboration": {
+      "title": "AndroidCliCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen Android CLI & Agent Skills workflow synthesis",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["agent_skills_wiring", "emulator_avd_automation", "sdk_ci_pipeline", "zero_trust_supply_chain"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "cliWorkflowSteps": { "type": "array", "items": { "type": "string" } },
+        "agentSkillBindings": { "type": "array", "items": { "type": "string" } },
+        "supplyChainSafeguards": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "cliWorkflowSteps", "agentSkillBindings", "supplyChainSafeguards", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -614,6 +1080,94 @@
     "aerodynamicsDesigns/{designId}": {
       "schema": "aerodynamicsDesign",
       "description": "Point-in-time NEOXZ AERODYNAMICS DESIGN Internal Flow Lifting simulation and commercialization snapshots"
+    },
+    "founderDeveloperProfiles/{profileId}": {
+      "schema": "founderDeveloperProfile",
+      "description": "Google Developer Program Founder Creators profile records synchronized across NEOXZ platforms"
+    },
+    "founderCreatorCollaborations/{collabId}": {
+      "schema": "founderCreatorCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen cross-platform collaboration snapshots anchored to g.dev/NEOXZ"
+    },
+    "governanceComplianceSnapshots/{snapshotId}": {
+      "schema": "governanceComplianceSnapshot",
+      "description": "Immutable multi-framework compliance snapshots covering Firebase Hosting, HECVAT 4 (HECVQT), Active Assist, and BSI C5:2020"
+    },
+    "activeAssistActions/{actionId}": {
+      "schema": "activeAssistAction",
+      "description": "Sovereign Principal lifecycle state transitions for Google Cloud Active Assist recommendations"
+    },
+    "euLoginProfiles/{profileId}": {
+      "schema": "euLoginProfile",
+      "description": "Synchronized European Commission EU Login (ECAS) account identity and discrepancy tracking"
+    },
+    "euLoginCollaborations/{collabId}": {
+      "schema": "euLoginCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration syntheses for EU Login / eIDAS / EU AI Act alignment"
+    },
+    "oasSnapshots/{snapshotId}": {
+      "schema": "oasSpecSnapshot",
+      "description": "Immutable OpenAPI Specification v3.2.1 release commit and NEOXZ contract validation snapshots"
+    },
+    "oasCollaborations/{collabId}": {
+      "schema": "oasCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration snapshots for OpenAPI 3.2.1 governance"
+    },
+    "sithLoveSnapshots/{snapshotId}": {
+      "schema": "sithLoveSnapshot",
+      "description": "Immutable Live Admin Dashboard (Meta AI Neoxz Telemetry Dashboard) snapshots"
+    },
+    "sithLoveCollaborations/{collabId}": {
+      "schema": "sithLoveCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration syntheses for the Live Admin Dashboard"
+    },
+    "hpcQuantSnapshots/{snapshotId}": {
+      "schema": "hpcQuantSnapshot",
+      "description": "Immutable Google Cloud HPC for Quantitative Research snapshots"
+    },
+    "hpcQuantCollaborations/{collabId}": {
+      "schema": "hpcQuantCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration syntheses for Google Cloud HPC for Quantitative Research"
+    },
+    "oidcCoreSnapshots/{snapshotId}": {
+      "schema": "oidcCoreSnapshot",
+      "description": "Immutable OpenID Connect Core 1.0 conformance and specification digest snapshots"
+    },
+    "oidcCoreCollaborations/{collabId}": {
+      "schema": "oidcCoreCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration syntheses for OpenID Connect Core 1.0"
+    },
+    "cloudRunMcpSnapshots/{snapshotId}": {
+      "schema": "cloudRunMcpSnapshot",
+      "description": "Immutable Cloud Run MCP Server Proxy CLI provenance and tunnel configuration snapshots"
+    },
+    "cloudRunMcpCollaborations/{collabId}": {
+      "schema": "cloudRunMcpCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration syntheses for Cloud Run MCP Server Proxy"
+    },
+    "doNotSabotageSnapshots/{snapshotId}": {
+      "schema": "doNotSabotageSnapshot",
+      "description": "Immutable do_not_sabotage skill integrity and calibration snapshots"
+    },
+    "doNotSabotageCollaborations/{collabId}": {
+      "schema": "doNotSabotageCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen anti-sabotage calibration review syntheses"
+    },
+    "cloudflareMcpSnapshots/{snapshotId}": {
+      "schema": "cloudflareMcpSnapshot",
+      "description": "Immutable Cloudflare Code Mode MCP (search + execute) schema and isolate policy snapshots"
+    },
+    "cloudflareMcpCollaborations/{collabId}": {
+      "schema": "cloudflareMcpCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen syntheses for Cloudflare Code Mode MCP"
+    },
+    "androidCliSnapshots/{snapshotId}": {
+      "schema": "androidCliSnapshot",
+      "description": "Immutable Android CLI (goo.gle/download_cli) policy and skills snapshots"
+    },
+    "androidCliCollaborations/{collabId}": {
+      "schema": "androidCliCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen syntheses for Android CLI workflows"
     }
   }
 }

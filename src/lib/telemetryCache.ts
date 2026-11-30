@@ -41,7 +41,16 @@ export interface TelemetryFetchResult {
   fetchedAt: number;
 }
 
+export type TelemetryCacheUpdateListener = (
+  range: ChartTimeRange,
+  entry: CachedTelemetryEntry
+) => void;
+
+export const TELEMETRY_BATCH_MAX_SIZE = 5;
+export const TELEMETRY_BATCH_FLUSH_INTERVAL_MS = 6000;
+
 const STORAGE_KEY = 'neoxz_telemetry_cache_v1';
+const MAX_REALTIME_POINTS = 40;
 
 // Range-proportional cache TTLs aligned to each chart bucket interval
 const RANGE_TTL_MS: Record<ChartTimeRange, number> = {
@@ -53,7 +62,20 @@ const RANGE_TTL_MS: Record<ChartTimeRange, number> = {
 
 const memoryCache = new Map<ChartTimeRange, CachedTelemetryEntry>();
 const inFlightRequests = new Map<ChartTimeRange, Promise<TelemetryFetchResult>>();
+const pendingPointBuffers = new Map<ChartTimeRange, TelemetryPoint[]>();
+const batchFlushTimers = new Map<ChartTimeRange, ReturnType<typeof setTimeout>>();
+const flushListeners = new Set<TelemetryCacheUpdateListener>();
+
 let storageHydrated = false;
+let lifecycleFlushBound = false;
+
+function ensureLifecycleFlushHook(): void {
+  if (lifecycleFlushBound || typeof window === 'undefined') return;
+  lifecycleFlushBound = true;
+  window.addEventListener('pagehide', () => {
+    flushTelemetryBuffer();
+  });
+}
 
 function hydrateFromSessionStorage(): void {
   if (storageHydrated || typeof window === 'undefined' || !window.sessionStorage) {
@@ -97,11 +119,158 @@ function persistToSessionStorage(): void {
   }
 }
 
+function clearPendingRangeBuffer(range: ChartTimeRange): void {
+  const existingTimer = batchFlushTimers.get(range);
+  if (existingTimer !== undefined) {
+    clearTimeout(existingTimer);
+    batchFlushTimers.delete(range);
+  }
+  pendingPointBuffers.delete(range);
+}
+
+function recomputeSummarySinglePass(
+  points: TelemetryPoint[],
+  previousSummary: TelemetrySummary
+): TelemetrySummary {
+  if (points.length === 0) {
+    return previousSummary;
+  }
+
+  let peakTraffic = points[0].traffic;
+  let computeSum = 0;
+  let minLatency = points[0].latency;
+  let latencySum = 0;
+
+  for (let i = 0; i < points.length; i++) {
+    const pt = points[i];
+    if (pt.traffic > peakTraffic) peakTraffic = pt.traffic;
+    if (pt.latency < minLatency) minLatency = pt.latency;
+    computeSum += pt.compute;
+    latencySum += pt.latency;
+  }
+
+  return {
+    ...previousSummary,
+    peakTraffic,
+    avgCompute: Math.round(computeSum / points.length),
+    minLatency,
+    avgLatency: Math.round(latencySum / points.length),
+  };
+}
+
+function flushRangeBuffer(range: ChartTimeRange): CachedTelemetryEntry | null {
+  const existingTimer = batchFlushTimers.get(range);
+  if (existingTimer !== undefined) {
+    clearTimeout(existingTimer);
+    batchFlushTimers.delete(range);
+  }
+
+  const batch = pendingPointBuffers.get(range);
+  if (!batch || batch.length === 0) {
+    pendingPointBuffers.delete(range);
+    return null;
+  }
+  pendingPointBuffers.delete(range);
+
+  hydrateFromSessionStorage();
+  const existing = memoryCache.get(range);
+  if (!existing || Date.now() >= existing.expiresAt || !existing.payload.data.length) {
+    return null;
+  }
+
+  let updatedPoints: TelemetryPoint[];
+  if (range === '1h') {
+    const combined = [...existing.payload.data, ...batch];
+    updatedPoints =
+      combined.length > MAX_REALTIME_POINTS
+        ? combined.slice(combined.length - MAX_REALTIME_POINTS)
+        : combined;
+  } else {
+    const latestPoint = batch[batch.length - 1];
+    updatedPoints = [...existing.payload.data];
+    updatedPoints[updatedPoints.length - 1] = {
+      ...updatedPoints[updatedPoints.length - 1],
+      ...latestPoint,
+    };
+  }
+
+  const nextSummary = recomputeSummarySinglePass(updatedPoints, existing.payload.summary);
+  const nextEntry: CachedTelemetryEntry = {
+    ...existing,
+    payload: {
+      ...existing.payload,
+      count: updatedPoints.length,
+      summary: nextSummary,
+      data: updatedPoints,
+    },
+  };
+
+  memoryCache.set(range, nextEntry);
+  persistToSessionStorage();
+
+  flushListeners.forEach((listener) => {
+    try {
+      listener(range, nextEntry);
+    } catch {
+      // Isolate subscriber callback errors from cache flushing
+    }
+  });
+
+  return nextEntry;
+}
+
+export function subscribeTelemetryCacheUpdates(
+  listener: TelemetryCacheUpdateListener
+): () => void {
+  flushListeners.add(listener);
+  return () => {
+    flushListeners.delete(listener);
+  };
+}
+
+export function flushTelemetryBuffer(range?: ChartTimeRange): CachedTelemetryEntry | null {
+  if (range) {
+    return flushRangeBuffer(range);
+  }
+  let lastFlushed: CachedTelemetryEntry | null = null;
+  Array.from(pendingPointBuffers.keys()).forEach((bufferedRange) => {
+    const entry = flushRangeBuffer(bufferedRange);
+    if (entry) {
+      lastFlushed = entry;
+    }
+  });
+  return lastFlushed;
+}
+
+export function getTelemetryBufferStats(range?: ChartTimeRange): {
+  pendingCount: number;
+  maxBatchSize: number;
+  flushIntervalMs: number;
+} {
+  let pendingCount = 0;
+  if (range) {
+    pendingCount = pendingPointBuffers.get(range)?.length ?? 0;
+  } else {
+    pendingPointBuffers.forEach((buf) => {
+      pendingCount += buf.length;
+    });
+  }
+  return {
+    pendingCount,
+    maxBatchSize: TELEMETRY_BATCH_MAX_SIZE,
+    flushIntervalMs: TELEMETRY_BATCH_FLUSH_INTERVAL_MS,
+  };
+}
+
 export function getCachedTelemetry(range: ChartTimeRange): CachedTelemetryEntry | null {
   hydrateFromSessionStorage();
+  if (pendingPointBuffers.has(range)) {
+    flushRangeBuffer(range);
+  }
   const entry = memoryCache.get(range);
   if (!entry) return null;
   if (Date.now() >= entry.expiresAt) {
+    clearPendingRangeBuffer(range);
     memoryCache.delete(range);
     persistToSessionStorage();
     return null;
@@ -109,66 +278,71 @@ export function getCachedTelemetry(range: ChartTimeRange): CachedTelemetryEntry 
   return entry;
 }
 
-export function setCachedTelemetry(range: ChartTimeRange, payload: TelemetryHistoryPayload): CachedTelemetryEntry {
+export function setCachedTelemetry(
+  range: ChartTimeRange,
+  payload: TelemetryHistoryPayload
+): CachedTelemetryEntry {
+  clearPendingRangeBuffer(range);
   const now = Date.now();
   const entry: CachedTelemetryEntry = {
     range,
     payload,
     fetchedAt: now,
-    expiresAt: now + RANGE_TTL_MS[range]
+    expiresAt: now + RANGE_TTL_MS[range],
   };
   memoryCache.set(range, entry);
   persistToSessionStorage();
   return entry;
 }
 
-export function syncLiveTelemetryPointToCache(range: ChartTimeRange, livePoint: TelemetryPoint): void {
+/**
+ * Buffers incoming live telemetry points per chart range and commits them in batches
+ * to minimize sessionStorage serialization, summary recalculations, and React/Recharts DOM updates.
+ * Returns true if the batch flushed immediately, or false if the sample was queued.
+ */
+export function syncLiveTelemetryPointToCache(
+  range: ChartTimeRange,
+  livePoint: TelemetryPoint,
+  options?: { flushImmediately?: boolean }
+): boolean {
   hydrateFromSessionStorage();
+  ensureLifecycleFlushHook();
+
   const existing = memoryCache.get(range);
   if (!existing || Date.now() >= existing.expiresAt || !existing.payload.data.length) {
-    return;
+    clearPendingRangeBuffer(range);
+    return false;
   }
 
-  let updatedPoints: TelemetryPoint[];
-  if (range === '1h') {
-    const next = [...existing.payload.data, livePoint];
-    updatedPoints = next.length > 40 ? next.slice(next.length - 40) : next;
-  } else {
-    updatedPoints = [...existing.payload.data];
-    updatedPoints[updatedPoints.length - 1] = {
-      ...updatedPoints[updatedPoints.length - 1],
-      ...livePoint
-    };
+  let buffer = pendingPointBuffers.get(range);
+  if (!buffer) {
+    buffer = [];
+    pendingPointBuffers.set(range, buffer);
+  }
+  buffer.push(livePoint);
+
+  if (options?.flushImmediately || buffer.length >= TELEMETRY_BATCH_MAX_SIZE) {
+    return flushRangeBuffer(range) !== null;
   }
 
-  const peakTraffic = Math.max(...updatedPoints.map((p) => p.traffic));
-  const avgCompute = Math.round(updatedPoints.reduce((acc, p) => acc + p.compute, 0) / updatedPoints.length);
-  const minLatency = Math.min(...updatedPoints.map((p) => p.latency));
-  const avgLatency = Math.round(updatedPoints.reduce((acc, p) => acc + p.latency, 0) / updatedPoints.length);
+  if (!batchFlushTimers.has(range)) {
+    const timer = setTimeout(() => {
+      batchFlushTimers.delete(range);
+      flushRangeBuffer(range);
+    }, TELEMETRY_BATCH_FLUSH_INTERVAL_MS);
+    batchFlushTimers.set(range, timer);
+  }
 
-  memoryCache.set(range, {
-    ...existing,
-    payload: {
-      ...existing.payload,
-      count: updatedPoints.length,
-      summary: {
-        ...existing.payload.summary,
-        peakTraffic,
-        avgCompute,
-        minLatency,
-        avgLatency
-      },
-      data: updatedPoints
-    }
-  });
-  persistToSessionStorage();
+  return false;
 }
 
 export function invalidateTelemetryCache(range?: ChartTimeRange): void {
   hydrateFromSessionStorage();
   if (range) {
+    clearPendingRangeBuffer(range);
     memoryCache.delete(range);
   } else {
+    (['1h', '6h', '24h', '7d'] as const).forEach((r) => clearPendingRangeBuffer(r));
     memoryCache.clear();
   }
   persistToSessionStorage();
@@ -186,7 +360,7 @@ export async function getTelemetryHistoryWithCache(
       return {
         payload: cached.payload,
         source: 'cache',
-        fetchedAt: cached.fetchedAt
+        fetchedAt: cached.fetchedAt,
       };
     }
   }
@@ -215,7 +389,7 @@ export async function getTelemetryHistoryWithCache(
     return {
       payload: entry.payload,
       source: 'network',
-      fetchedAt: entry.fetchedAt
+      fetchedAt: entry.fetchedAt,
     };
   })();
 

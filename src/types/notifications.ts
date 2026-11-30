@@ -1,5 +1,11 @@
 export type NotificationCategory = 'important_event' | 'new_feature' | 'recommendation';
 
+export type RealtimeConnectionStatus =
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected';
+
 export interface AppNotification {
   id: string;
   userId: string;
@@ -10,6 +16,7 @@ export interface AppNotification {
   timestamp: string;
   linkTab?: string;
   actionLabel?: string;
+  source?: string;
 }
 
 export interface NotificationPreferences {

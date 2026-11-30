@@ -1,0 +1,23 @@
+{
+  "name": "android-cli",
+  "version": "1.1.16919734",
+  "displayName": "Android CLI",
+  "description": "Core tools and knowledge required to develop for Android.",
+  "author": {
+    "name": "Android Developer Tools Team",
+    "url": "https://github.com/android"
+  },
+  "homepage": "https://developer.android.com/tools/agents/android-cli",
+  "repository": "https://github.com/android/android-cli-plugin",
+  "license": "Apache-2.0",
+  "keywords": [
+    "android",
+    "mobile",
+    "device",
+    "sdk",
+    "emulator",
+    "studio",
+    "cli",
+    "journeys"
+  ]
+}

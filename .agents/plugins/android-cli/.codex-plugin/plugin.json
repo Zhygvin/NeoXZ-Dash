@@ -1,0 +1,32 @@
+{
+  "name": "android-cli",
+  "version": "1.1.16919734",
+  "description": "Core tools and knowledge required to develop for Android.",
+  "author": {
+    "name": "Android Developer Tools Team",
+    "url": "https://github.com/android"
+  },
+  "homepage": "https://developer.android.com/tools/agents/android-cli",
+  "repository": "https://github.com/android/android-cli-plugin",
+  "license": "Apache-2.0",
+  "keywords": [
+    "android",
+    "mobile",
+    "device",
+    "sdk",
+    "emulator",
+    "studio",
+    "cli",
+    "journeys"
+  ],
+  "skills": "../../skills/",
+  "interface": {
+    "displayName": "Android CLI",
+    "shortDescription": "Core tools and knowledge required to develop for Android.",
+    "longDescription": "Android CLI is the official command-line interface that standardizes core Android development competencies for agent-first workflows. It gives coding agents and developers an entry point to the official tools, skills, and documentation needed to build for Android efficiently.",
+    "developerName": "Android Developer Tools Team",
+    "category": "Developer Tools",
+    "capabilities": [],
+    "websiteURL": "https://developer.android.com/tools/agents/android-cli"
+  }
+}

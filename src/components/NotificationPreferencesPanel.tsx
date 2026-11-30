@@ -11,7 +11,9 @@ import {
   ShieldCheck, 
   Info, 
   RefreshCw, 
-  Send 
+  Send,
+  Wifi,
+  WifiOff
 } from 'lucide-react';
 import { soundFX } from '../lib/notificationSound';
 import { NotificationCategory } from '../types/notifications';
@@ -21,6 +23,10 @@ export const NotificationPreferencesPanel: React.FC = () => {
     preferences, 
     updatePreferences, 
     permissionStatus, 
+    wsStatus,
+    activeClients,
+    lastSyncedAt,
+    reconnectWebSocket,
     requestPermission, 
     triggerTestNotification 
   } = useNotifications();
@@ -78,6 +84,52 @@ export const NotificationPreferencesPanel: React.FC = () => {
             <span>{saveStatus}</span>
           </div>
         )}
+      </div>
+
+      {/* Real-Time WebSocket Delivery Stream Card */}
+      <div className="glass-panel border border-white/10 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/[0.02]">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            {wsStatus === 'connected' ? (
+              <Wifi className="w-4 h-4 text-emerald-400" />
+            ) : wsStatus === 'connecting' || wsStatus === 'reconnecting' ? (
+              <RefreshCw className="w-4 h-4 text-amber-400 animate-spin" />
+            ) : (
+              <WifiOff className="w-4 h-4 text-gray-400" />
+            )}
+            <span className="text-sm font-semibold text-white">Real-Time WebSocket Stream</span>
+            <span
+              className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+                wsStatus === 'connected'
+                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                  : wsStatus === 'connecting' || wsStatus === 'reconnecting'
+                  ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  : 'bg-white/5 text-gray-400 border-white/10'
+              }`}
+            >
+              {wsStatus === 'connected'
+                ? 'CONNECTED'
+                : wsStatus === 'reconnecting'
+                ? 'RECONNECTING'
+                : wsStatus === 'connecting'
+                ? 'CONNECTING'
+                : 'STANDBY'}
+            </span>
+          </div>
+          <p className="text-xs text-gray-400 font-mono">
+            Endpoint: /ws/notifications · Active clients: {activeClients}
+            {lastSyncedAt ? ` · Last frame: ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={reconnectWebSocket}
+          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-cyan-300 border border-cyan-500/20 text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-center shrink-0"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Reconnect WS</span>
+        </button>
       </div>
 
       {/* Browser Push Notification Permission Card */}
