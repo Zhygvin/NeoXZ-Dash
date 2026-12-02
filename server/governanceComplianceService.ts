@@ -455,6 +455,8 @@ function readFirebaseHostingState(): FirebaseHostingSetupState {
     hostingTargets: {
       primaryWebAppUrl: `https://${PROJECT_ID}.web.app`,
       legacyWebAppUrl: `https://${PROJECT_ID}.firebaseapp.com`,
+      customPrimaryDomainUrl: 'https://neoxz.com/',
+      cloudflareAlternateUrl: 'https://neoxz-engineering-inc.pages.dev/',
     },
     installedSkillsCount: installedSkills.length,
     installedSkills,

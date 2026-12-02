@@ -28,6 +28,7 @@ import {
 import {
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   orderBy,
@@ -35,7 +36,16 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isAuthorizedPrincipalUser,
+  OperationType,
+  SOVEREIGN_FIRESTORE_DATABASE_ID,
+} from '../lib/firebase';
+import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 import type {
   DoNotSabotageCollabFocus,
   DoNotSabotageCollaborationRecord,
@@ -81,6 +91,10 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
   const [inspecting, setInspecting] = useState(false);
   const [collaborating, setCollaborating] = useState(false);
   const [persistingSnapshot, setPersistingSnapshot] = useState(false);
+  const [verifyingRecalibration, setVerifyingRecalibration] = useState(false);
+  const [hasFirebasePrincipalAuth, setHasFirebasePrincipalAuth] = useState<boolean>(() =>
+    isAuthorizedPrincipalUser(auth?.currentUser)
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -151,44 +165,67 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
   }, []);
 
   useEffect(() => {
-    const email = auth?.currentUser?.email;
-    if (!db || !email) return;
+    let unsubSnaps: (() => void) | null = null;
+    let unsubCollabs: (() => void) | null = null;
 
-    const snapQuery = query(
-      collection(db, 'doNotSabotageSnapshots'),
-      where('enforcedBy', '==', 'neilbalog07@gmail.com'),
-      orderBy('capturedAt', 'desc'),
-      limit(8)
-    );
-    const unsubSnaps = onSnapshot(
-      snapQuery,
-      (snap) => {
-        const docs: FirestoreDoNotSabotageSnapshotDoc[] = [];
-        snap.forEach((d) => docs.push(d.data() as FirestoreDoNotSabotageSnapshotDoc));
-        setSnapshots(docs);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'doNotSabotageSnapshots')
-    );
+    const detachListeners = () => {
+      if (unsubSnaps) {
+        unsubSnaps();
+        unsubSnaps = null;
+      }
+      if (unsubCollabs) {
+        unsubCollabs();
+        unsubCollabs = null;
+      }
+    };
 
-    const collabQuery = query(
-      collection(db, 'doNotSabotageCollaborations'),
-      where('enforcedBy', '==', 'neilbalog07@gmail.com'),
-      orderBy('createdAt', 'desc'),
-      limit(8)
-    );
-    const unsubCollabs = onSnapshot(
-      collabQuery,
-      (snap) => {
-        const docs: DoNotSabotageCollaborationRecord[] = [];
-        snap.forEach((d) => docs.push(d.data() as DoNotSabotageCollaborationRecord));
-        setFirestoreCollabs(docs);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'doNotSabotageCollaborations')
-    );
+    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      const authorized = isAuthorizedPrincipalUser(firebaseUser);
+      setHasFirebasePrincipalAuth(authorized);
+      detachListeners();
+
+      if (!db || !authorized) {
+        setSnapshots([]);
+        setFirestoreCollabs([]);
+        return;
+      }
+
+      const snapQuery = query(
+        collection(db, 'doNotSabotageSnapshots'),
+        where('enforcedBy', '==', 'neilbalog07@gmail.com'),
+        orderBy('capturedAt', 'desc'),
+        limit(8)
+      );
+      unsubSnaps = onSnapshot(
+        snapQuery,
+        (snap) => {
+          const docs: FirestoreDoNotSabotageSnapshotDoc[] = [];
+          snap.forEach((d) => docs.push(d.data() as FirestoreDoNotSabotageSnapshotDoc));
+          setSnapshots(docs);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'doNotSabotageSnapshots')
+      );
+
+      const collabQuery = query(
+        collection(db, 'doNotSabotageCollaborations'),
+        where('enforcedBy', '==', 'neilbalog07@gmail.com'),
+        orderBy('createdAt', 'desc'),
+        limit(12)
+      );
+      unsubCollabs = onSnapshot(
+        collabQuery,
+        (snap) => {
+          const docs: DoNotSabotageCollaborationRecord[] = [];
+          snap.forEach((d) => docs.push(d.data() as DoNotSabotageCollaborationRecord));
+          setFirestoreCollabs(docs);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'doNotSabotageCollaborations')
+      );
+    });
 
     return () => {
-      unsubSnaps();
-      unsubCollabs();
+      unsubAuth();
+      detachListeners();
     };
   }, []);
 
@@ -367,6 +404,55 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
     }
   };
 
+  const handleRunRecalibrationVerificationV1 = async () => {
+    setVerifyingRecalibration(true);
+    setErrorMsg(null);
+    setStatusNotice(null);
+
+    try {
+      const res = await fetch('/api/do-not-sabotage/verify-recalibration', {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.collaboration) {
+        throw new Error(data?.error || 'Failed to run recalibration verification v1.');
+      }
+      if (data.state) setState(data.state);
+
+      if (db && hasFirebasePrincipalAuth) {
+        const ref = doc(db, 'doNotSabotageCollaborations', data.collaboration.collabId);
+        const existingSnap = await getDoc(ref);
+        if (existingSnap.exists()) {
+          setStatusNotice(
+            `Recalibration verified (${data.verificationReport?.firebaseProjectAlias} · DB ${SOVEREIGN_FIRESTORE_DATABASE_ID}). Immutable ledger record "${data.collaboration.collabId}" is already persisted.`
+          );
+        } else {
+          try {
+            await setDoc(ref, data.collaboration);
+            setStatusNotice(
+              `Sovereign recalibration record "${data.collaboration.collabId}" written to Firestore (${SOVEREIGN_FIRESTORE_DATABASE_ID}).`
+            );
+          } catch (fsErr) {
+            handleFirestoreError(
+              fsErr,
+              OperationType.CREATE,
+              `doNotSabotageCollaborations/${data.collaboration.collabId}`
+            );
+          }
+        }
+      } else {
+        setStatusNotice(
+          `Backend recalibration verification v1 passed (${data.verificationReport?.firebaseProjectAlias}). Sign in with Google to write "${data.collaboration.collabId}" to Firestore ledger.`
+        );
+      }
+      setActiveView('collaborate');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Recalibration verification v1 failed.');
+    } finally {
+      setVerifyingRecalibration(false);
+    }
+  };
+
   const mergedCollaborations = useMemo(() => {
     const map = new Map<string, DoNotSabotageCollaborationRecord>();
     for (const item of state?.collaborations || []) {
@@ -424,6 +510,18 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleRunRecalibrationVerificationV1}
+              disabled={verifyingRecalibration}
+              className="flex items-center gap-2 px-3.5 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 disabled:opacity-50 text-cyan-200 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <ShieldCheck className={`w-3.5 h-3.5 ${verifyingRecalibration ? 'animate-pulse' : ''}`} />
+              <span>
+                {verifyingRecalibration
+                  ? 'Verifying v1...'
+                  : 'Run Recalibration (v1)'}
+              </span>
+            </button>
             <button
               onClick={handleRunAuditAndIngest}
               disabled={auditing}
@@ -907,8 +1005,60 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
 
       {/* SUBVIEW 4: GEMINI 4 REVIEW & FIRESTORE LEDGERS */}
       {activeView === 'collaborate' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="space-y-5">
+          {!hasFirebasePrincipalAuth && (
+            <WorkspaceAuthBanner
+              variant="compact"
+              serviceName="Sovereign Firestore Ledger"
+              description={`Sign in with Google (${SOVEREIGN_FIRESTORE_DATABASE_ID}) to write recalibrate-verification-v1 and immutable calibration records directly to Firestore.`}
+            />
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           <div className="xl:col-span-6 space-y-5">
+            <div className="bg-[#0d111a] border border-cyan-500/25 rounded-xl p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-mono uppercase tracking-wider text-cyan-400">
+                    Target DB: {SOVEREIGN_FIRESTORE_DATABASE_ID}
+                  </div>
+                  <h3 className="text-base font-semibold text-white mt-0.5">
+                    Sovereign Recalibration Verification (`recalibrate-verification-v1`)
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRunRecalibrationVerificationV1}
+                  disabled={verifyingRecalibration}
+                  className="px-3.5 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 rounded-lg text-xs font-mono font-semibold cursor-pointer shrink-0"
+                >
+                  {verifyingRecalibration ? 'Executing...' : 'Write Verification Record'}
+                </button>
+              </div>
+              {state.lastRecalibrationVerification && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-[#070a10] border border-white/10 rounded-lg p-3">
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">PROJECT ALIAS</span>
+                    <span className="text-emerald-300">{state.lastRecalibrationVerification.firebaseProjectAlias}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">HOSTING DIR</span>
+                    <span className="text-white">{state.lastRecalibrationVerification.hostingPublicDir}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">DEPLOY HOOK</span>
+                    <span className={state.lastRecalibrationVerification.deployBuildHookPresent ? 'text-emerald-400' : 'text-amber-400'}>
+                      {state.lastRecalibrationVerification.deployBuildHookPresent ? 'npm run build' : 'Missing'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">DIST BUNDLES</span>
+                    <span className="text-cyan-300">{state.lastRecalibrationVerification.distBundleFilesCount} files</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <form
               onSubmit={handleCollaborate}
               className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4"
@@ -972,19 +1122,52 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
                     key={rec.collabId}
                     className="p-5 bg-[#0d111a] border border-white/10 rounded-xl space-y-3"
                   >
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-emerald-400 uppercase">{rec.focusArea}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                      <div className="flex items-center gap-2">
+                        <span className="text-emerald-400 uppercase">{rec.focusArea}</span>
+                        <span className="text-slate-500">·</span>
+                        <span className="text-cyan-300">{rec.collabId}</span>
+                      </div>
                       <span className="text-slate-400">
                         {new Date(rec.createdAt).toLocaleString()}
                       </span>
                     </div>
                     <p className="text-sm text-slate-200 leading-relaxed">{rec.summary}</p>
+                    {rec.sabotageVectors.length > 0 && (
+                      <div className="text-xs text-amber-200/90 space-y-1">
+                        <div className="font-mono text-[10px] uppercase text-amber-400">
+                          Mitigated Sabotage Vectors
+                        </div>
+                        <ul className="list-disc list-inside space-y-0.5">
+                          {rec.sabotageVectors.map((vec, i) => (
+                            <li key={i}>{vec}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {rec.recalibrationActions.length > 0 && (
-                      <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
-                        {rec.recalibrationActions.map((act, i) => (
-                          <li key={i}>{act}</li>
-                        ))}
-                      </ul>
+                      <div className="text-xs text-slate-300 space-y-1">
+                        <div className="font-mono text-[10px] uppercase text-emerald-400">
+                          Recalibration Actions
+                        </div>
+                        <ul className="list-disc list-inside space-y-0.5">
+                          {rec.recalibrationActions.map((act, i) => (
+                            <li key={i}>{act}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {rec.verificationChecks.length > 0 && (
+                      <div className="text-xs text-cyan-200/90 space-y-1">
+                        <div className="font-mono text-[10px] uppercase text-cyan-400">
+                          Verification Checks
+                        </div>
+                        <ul className="list-disc list-inside space-y-0.5">
+                          {rec.verificationChecks.map((chk, i) => (
+                            <li key={i}>{chk}</li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
                     <div className="p-2.5 bg-[#070a10] border border-emerald-500/20 rounded-lg text-xs font-mono text-emerald-200">
                       Next Action: {rec.recommendedNextAction}
@@ -1039,6 +1222,7 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
     </div>

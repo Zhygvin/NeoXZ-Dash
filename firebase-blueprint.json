@@ -970,6 +970,25 @@
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["collabId", "focusArea", "prompt", "summary", "cliWorkflowSteps", "agentSkillBindings", "supplyChainSafeguards", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
+    },
+    "googlePickerSelection": {
+      "title": "GooglePickerSelection",
+      "description": "Persisted Google Picker Drive file reference and metadata snapshot anchored to Sovereign Principal neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "selectionId": { "type": "string", "maxLength": 128 },
+        "fileId": { "type": "string", "maxLength": 256 },
+        "fileName": { "type": "string", "maxLength": 512 },
+        "mimeType": { "type": "string", "maxLength": 256 },
+        "viewPreset": { "type": "string", "enum": ["all_docs", "documents", "spreadsheets", "folders", "upload"] },
+        "webViewLink": { "type": "string", "maxLength": 1024 },
+        "sizeBytes": { "type": "integer" },
+        "isShared": { "type": "boolean" },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "pickedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["selectionId", "fileId", "fileName", "mimeType", "viewPreset", "webViewLink", "sizeBytes", "isShared", "ownerEmail", "enforcedBy", "pickedAt"]
     }
   },
   "firestore": {
@@ -1168,6 +1187,10 @@
     "androidCliCollaborations/{collabId}": {
       "schema": "androidCliCollaboration",
       "description": "Immutable Gemini 4 Hydrogen syntheses for Android CLI workflows"
+    },
+    "googlePickerSelections/{selectionId}": {
+      "schema": "googlePickerSelection",
+      "description": "Persisted Google Picker Drive file references bound to neilbalog07@gmail.com"
     }
   }
 }

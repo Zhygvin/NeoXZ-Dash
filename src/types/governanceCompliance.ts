@@ -16,6 +16,8 @@ export interface FirebaseHostingSetupState {
   hostingTargets: {
     primaryWebAppUrl: string;
     legacyWebAppUrl: string;
+    customPrimaryDomainUrl: string;
+    cloudflareAlternateUrl: string;
   };
   installedSkillsCount: number;
   installedSkills: InstalledSkillEntry[];

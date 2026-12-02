@@ -199,11 +199,14 @@ import {
   recalibrateDoNotSabotagePolicy,
   recordDoNotSabotageCollaboration,
   runDoNotSabotageAudit,
+  runRecalibrationVerificationV1,
 } from "./server/doNotSabotageService";
 import type { DoNotSabotageCollabFocus } from "./src/types/doNotSabotage";
 import {
   getCloudflareMcpState,
+  ingestCloudflareDomain,
   ingestCloudflareMcpSchema,
+  propagateCloudflareAlternateDomain,
   recordCloudflareMcpCollaboration,
   runCloudflareApiExecute,
   runCloudflareOpenApiSearch,
@@ -414,6 +417,7 @@ app.get("/api/health", (req, res) => {
       "OpenAPI Specification v3.2.1 (OAI/OpenAPI-Specification PR #5549 | Commit 9899029 | NEOXZ OpenAPI 3.2.1 Contract)",
       "Android CLI Plugin Marketplace (android/android-cli-plugin -> android-cli@android-cli-plugin v1.1.16919734 | .agents/skills/android-cli/SKILL.md)",
       "Real-Time WebSocket Notification Hub (/ws/notifications | Server-Authoritative Push & Multi-Tab Sync | neilbalog07@gmail.com)",
+      "Cloudflare Pages Domain Mesh (https://neoxz-engineering-inc.pages.dev/ active Cloudflare alternate to neoxz.com going live)",
       "Firebase Firestore Sovereign Ledger"
     ],
     notificationsHub: getNotificationHubStatus(),
@@ -3027,7 +3031,7 @@ This guide walks you through everything you need to go from a blank slate to a w
 
 <Steps>
   <Step title="Create Your Account">
-    Navigate to [app.neoxz.com](https://app.neoxz.com) and click **Sign Up**. Enter your email address and choose a password, then confirm your email using the link NeoXZ sends you. Once confirmed, you'll land in your NeoXZ dashboard and your workspace will be ready to use.
+    Navigate to [app.neoxz.com](https://app.neoxz.com) (Cloudflare Pages Alternate: [neoxz-engineering-inc.pages.dev](https://neoxz-engineering-inc.pages.dev/)) and click **Sign Up**. Enter your email address and choose a password, then confirm your email using the link NeoXZ sends you. Once confirmed, you'll land in your NeoXZ dashboard and your workspace will be ready to use.
   </Step>
   <Step title="Generate an API Key">
     In the dashboard, open the **Settings** menu in the left sidebar and select **API Keys**. Click **New Key**, give your key a descriptive name (for example, \`my-first-key\`), and click **Create**. Copy the key value immediately — NeoXZ only displays it once for security reasons.
@@ -12288,6 +12292,38 @@ app.post("/api/do-not-sabotage/inspect-prompt", (req, res) => {
   }
 });
 
+app.post("/api/do-not-sabotage/verify-recalibration", (_req, res) => {
+  try {
+    const result = runRecalibrationVerificationV1();
+    events.push({
+      id: `EVT-DNS-V1-${Date.now().toString().slice(-4)}`,
+      type: `Recalibration verification v1 executed (${result.verificationReport.firebaseProjectAlias} / ${result.verificationReport.firestoreDatabaseId})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Sovereign Recalibration v1 Verified",
+      message: `Build hooks & dist profile verified for ${result.verificationReport.firebaseProjectAlias}.`,
+      category: "important_event",
+      linkTab: "do-not-sabotage",
+      actionLabel: "Open Ledger",
+      source: "do-not-sabotage-verify-recalibration",
+    });
+    res.json({
+      success: true,
+      collaboration: result.collaboration,
+      verificationReport: result.verificationReport,
+      state: result.state,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to execute recalibration verification v1.",
+    });
+  }
+});
+
 app.post("/api/do-not-sabotage/collaborate", async (req, res) => {
   try {
     const rawFocus = String(req.body?.focusArea || "anti_degradation_guardrails");
@@ -12721,6 +12757,77 @@ app.post("/api/cloudflare-mcp/collaborate", async (req, res) => {
     res.status(formatted.statusCode).json({
       success: false,
       error: formatted.message,
+    });
+  }
+});
+
+app.post("/api/cloudflare-mcp/ingest-domain", async (req, res) => {
+  try {
+    const domainUrl = req.body?.domainUrl ? String(req.body.domainUrl) : undefined;
+    const alternateForDomain = req.body?.alternateForDomain
+      ? String(req.body.alternateForDomain)
+      : "neoxz.com";
+    const propagateAll = req.body?.propagateAll !== false;
+
+    const result = await ingestCloudflareDomain({
+      domainUrl,
+      alternateForDomain,
+      propagateAll,
+    });
+    const ts = result.ingestedDomain.ingestedAt;
+
+    events.push({
+      id: `EVT-CF-DOM-ING-${Date.now().toString().slice(-4)}`,
+      type: `Cloudflare Domain Ingested: ${result.ingestedDomain.hostname} (HTTP ${result.ingestedDomain.httpStatus ?? "DNS"} · Alternate for ${alternateForDomain})`,
+      status: result.ingestedDomain.status === "PROBE_FAILED" ? "Warning" : "Success",
+      time: ts,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    emitServerNotification({
+      title: "Cloudflare Domain Ingested & Propagated",
+      message: `${result.ingestedDomain.url} verified (${result.ingestedDomain.status}) and propagated across ${result.domainMesh.propagatedCount}/${result.domainMesh.totalSitesCount} NEOXZ sites as alternate to ${result.domainMesh.primaryDomain}.`,
+      category: "important_event",
+      linkTab: "cloudflare-mcp",
+      actionLabel: "Inspect Domain Mesh",
+      source: "cloudflare-domain-ingest",
+    });
+
+    res.json({
+      success: true,
+      ...result,
+      state: getCloudflareMcpState(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Cloudflare domain ingestion failed.",
+    });
+  }
+});
+
+app.post("/api/cloudflare-mcp/propagate-domain", (req, res) => {
+  try {
+    const alternateUrl = req.body?.alternateUrl ? String(req.body.alternateUrl) : undefined;
+    const domainMesh = propagateCloudflareAlternateDomain(alternateUrl);
+
+    events.push({
+      id: `EVT-CF-DOM-PROP-${Date.now().toString().slice(-4)}`,
+      type: `Propagated ${domainMesh.alternateDomain} across ${domainMesh.propagatedCount} NEOXZ sites (alternate to ${domainMesh.primaryDomain})`,
+      status: "Success",
+      time: domainMesh.lastPropagatedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    res.json({
+      success: true,
+      domainMesh,
+      state: getCloudflareMcpState(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to propagate alternate domain across NEOXZ sites.",
     });
   }
 });

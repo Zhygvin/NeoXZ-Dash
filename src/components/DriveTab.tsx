@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  FolderOpen, Search, Trash2, Plus, ExternalLink, RefreshCw, FileText, FileSpreadsheet, File, AlertTriangle 
+  FolderOpen, FolderSearch, Search, Trash2, Plus, ExternalLink, RefreshCw, FileText, FileSpreadsheet, File, AlertTriangle 
 } from 'lucide-react';
 import { listDriveFiles, createDriveFile, deleteDriveFile, isWorkspaceAuthError, WorkspaceFile } from '../lib/workspace';
 import { isValidGoogleAccessToken } from '../lib/firebase';
+import { openGooglePicker } from '../lib/googlePicker';
 import WorkspaceAuthBanner from './WorkspaceAuthBanner';
 
 interface DriveTabProps {
@@ -24,6 +25,8 @@ export default function DriveTab({ token }: DriveTabProps) {
   // Delete Confirmation State
   const [deleteConfirmFile, setDeleteConfirmFile] = useState<WorkspaceFile | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isOpeningPicker, setIsOpeningPicker] = useState(false);
+  const [pickerNotice, setPickerNotice] = useState<string | null>(null);
 
   const hasGoogleAuth = isValidGoogleAccessToken(token);
 
@@ -112,6 +115,45 @@ export default function DriveTab({ token }: DriveTabProps) {
     return 'Binary File';
   };
 
+  const handleOpenPicker = async () => {
+    setError(null);
+    setPickerNotice(null);
+    setIsOpeningPicker(true);
+    try {
+      await openGooglePicker({
+        accessToken: token,
+        viewPreset: 'all_docs',
+        multiSelect: true,
+        title: 'Select Google Drive Files',
+        onPicked: (docs) => {
+          setIsOpeningPicker(false);
+          if (docs.length === 0) return;
+          const mapped: WorkspaceFile[] = docs.map((d) => ({
+            id: d.id,
+            name: d.name,
+            mimeType: d.mimeType,
+            webViewLink: d.url,
+            iconLink: d.iconUrl,
+            modifiedTime: d.lastEditedUtc ? new Date(d.lastEditedUtc).toISOString() : undefined,
+          }));
+          setFiles((prev) => {
+            const pickedIds = new Set(mapped.map((m) => m.id));
+            return [...mapped, ...prev.filter((f) => !pickedIds.has(f.id))];
+          });
+          setPickerNotice(`Added ${mapped.length} file${mapped.length === 1 ? '' : 's'} from Google Picker.`);
+        },
+        onCancel: () => {
+          setIsOpeningPicker(false);
+        },
+      });
+    } catch (err: any) {
+      setIsOpeningPicker(false);
+      if (!isWorkspaceAuthError(err)) {
+        setError(err?.message || 'Failed to launch Google Picker.');
+      }
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header and Controls */}
@@ -124,21 +166,38 @@ export default function DriveTab({ token }: DriveTabProps) {
           <p className="text-xs text-gray-400 mt-1">Manage and index security archives directly inside the cloud drive node.</p>
         </div>
 
-        {/* Refresh button */}
-        <button
-          onClick={() => loadFiles()}
-          className="p-2 bg-white/5 border border-white/10 hover:bg-white/10 text-gray-300 hover:text-white rounded-lg transition-colors flex items-center gap-1.5 self-start sm:self-center font-mono text-xs"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Reload Explorer
-        </button>
+        {/* Picker + Refresh buttons */}
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          <button
+            type="button"
+            onClick={handleOpenPicker}
+            disabled={!hasGoogleAuth || isOpeningPicker}
+            className="px-3 py-2 bg-sky-500/15 border border-sky-400/30 hover:bg-sky-500/25 disabled:opacity-50 disabled:cursor-not-allowed text-sky-300 rounded-lg transition-colors flex items-center gap-1.5 font-mono text-xs cursor-pointer"
+          >
+            <FolderSearch className="w-3.5 h-3.5" />
+            {isOpeningPicker ? 'Opening Picker...' : 'Google Picker'}
+          </button>
+          <button
+            onClick={() => loadFiles()}
+            className="p-2 bg-white/5 border border-white/10 hover:bg-white/10 text-gray-300 hover:text-white rounded-lg transition-colors flex items-center gap-1.5 font-mono text-xs cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Reload Explorer
+          </button>
+        </div>
       </div>
 
       {!hasGoogleAuth && (
         <WorkspaceAuthBanner
-          serviceName="Google Drive"
-          description="Sign in with Google to browse, create, search, and manage files in your Google Drive explorer."
+          serviceName="Google Drive & Picker"
+          description="Sign in with Google to browse files, launch Google Picker, and manage your Google Drive explorer."
         />
+      )}
+
+      {pickerNotice && (
+        <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-3.5 text-xs text-sky-300 font-mono">
+          {pickerNotice}
+        </div>
       )}
 
       {error && (

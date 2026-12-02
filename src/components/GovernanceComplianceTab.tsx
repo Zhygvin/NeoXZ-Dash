@@ -696,15 +696,27 @@ export const GovernanceComplianceTab: React.FC = () => {
                   Firebase Hosting Configuration &amp; Deployment Pipeline
                 </h2>
               </div>
-              <a
-                href={state.hosting.hostingTargets.primaryWebAppUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
-              >
-                <span>{state.hosting.hostingTargets.primaryWebAppUrl}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={state.hosting.hostingTargets.primaryWebAppUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+                >
+                  <span>{state.hosting.hostingTargets.primaryWebAppUrl}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <a
+                  href={state.hosting.hostingTargets.cloudflareAlternateUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-mono text-orange-300 hover:text-orange-200 flex items-center gap-1 px-2 py-0.5 rounded bg-orange-500/10 border border-orange-500/30"
+                  title="Cloudflare Pages Alternate for neoxz.com (Going Live)"
+                >
+                  <span>Alt: neoxz-engineering-inc.pages.dev</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-mono">

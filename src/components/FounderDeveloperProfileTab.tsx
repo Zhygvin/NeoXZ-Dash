@@ -28,7 +28,8 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, db, handleFirestoreError, isAuthorizedPrincipalUser, OperationType } from '../lib/firebase';
 import type {
   CollabFocusArea,
   CreatorCollaborationRecord,
@@ -121,7 +122,7 @@ export const FounderDeveloperProfileTab: React.FC<FounderDeveloperProfileTabProp
   const [latestCollab, setLatestCollab] = useState<CreatorCollaborationRecord | null>(null);
 
   const persistProfileToFirestore = async (profile: FounderDeveloperProfile) => {
-    if (!auth.currentUser) return;
+    if (!isAuthorizedPrincipalUser(auth.currentUser)) return;
     const docRef = doc(db, 'founderDeveloperProfiles', profile.profileId);
     try {
       const existingSnap = await getDoc(docRef);
@@ -158,7 +159,7 @@ export const FounderDeveloperProfileTab: React.FC<FounderDeveloperProfileTabProp
   };
 
   const persistCollaborationToFirestore = async (collab: CreatorCollaborationRecord) => {
-    if (!auth.currentUser) return;
+    if (!isAuthorizedPrincipalUser(auth.currentUser)) return;
     const docRef = doc(db, 'founderCreatorCollaborations', collab.collabId);
     try {
       await setDoc(docRef, {
@@ -210,42 +211,61 @@ export const FounderDeveloperProfileTab: React.FC<FounderDeveloperProfileTabProp
 
   // Live Firestore subscriptions when Sovereign Principal session is authenticated
   useEffect(() => {
-    if (!auth.currentUser) return;
+    let unsubProfile: (() => void) | null = null;
+    let unsubCollab: (() => void) | null = null;
 
-    const profileRef = doc(db, 'founderDeveloperProfiles', 'gdev-neoxz-founder');
-    const unsubProfile = onSnapshot(
-      profileRef,
-      (snap) => {
-        if (snap.exists()) {
-          setFirestoreProfile(snap.data() as FirestoreProfileDoc);
+    const detachListeners = () => {
+      if (unsubProfile) {
+        unsubProfile();
+        unsubProfile = null;
+      }
+      if (unsubCollab) {
+        unsubCollab();
+        unsubCollab = null;
+      }
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      detachListeners();
+      if (!isAuthorizedPrincipalUser(firebaseUser)) {
+        setFirestoreProfile(null);
+        setFirestoreCollaborations([]);
+        return;
+      }
+
+      const profileRef = doc(db, 'founderDeveloperProfiles', 'gdev-neoxz-founder');
+      unsubProfile = onSnapshot(
+        profileRef,
+        (snap) => {
+          setFirestoreProfile(snap.exists() ? (snap.data() as FirestoreProfileDoc) : null);
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.GET, 'founderDeveloperProfiles/gdev-neoxz-founder');
         }
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.GET, 'founderDeveloperProfiles/gdev-neoxz-founder');
-      }
-    );
+      );
 
-    const collabQ = query(
-      collection(db, 'founderCreatorCollaborations'),
-      where('enforcedBy', '==', 'neilbalog07@gmail.com'),
-      orderBy('createdAt', 'desc'),
-      limit(10)
-    );
-    const unsubCollab = onSnapshot(
-      collabQ,
-      (snap) => {
-        const rows: CreatorCollaborationRecord[] = [];
-        snap.forEach((d) => rows.push(d.data() as CreatorCollaborationRecord));
-        setFirestoreCollaborations(rows);
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'founderCreatorCollaborations');
-      }
-    );
+      const collabQ = query(
+        collection(db, 'founderCreatorCollaborations'),
+        where('enforcedBy', '==', 'neilbalog07@gmail.com'),
+        orderBy('createdAt', 'desc'),
+        limit(10)
+      );
+      unsubCollab = onSnapshot(
+        collabQ,
+        (snap) => {
+          const rows: CreatorCollaborationRecord[] = [];
+          snap.forEach((d) => rows.push(d.data() as CreatorCollaborationRecord));
+          setFirestoreCollaborations(rows);
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, 'founderCreatorCollaborations');
+        }
+      );
+    });
 
     return () => {
-      unsubProfile();
-      unsubCollab();
+      unsubAuth();
+      detachListeners();
     };
   }, []);
 

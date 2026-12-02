@@ -111,6 +111,15 @@ const integratedSystemsState: EuIntegratedSystem[] = [
     syncStatus: 'SYNCHRONIZED',
     lastSyncedAt: bootTime,
   },
+  {
+    systemId: 'cloudflare-pages-neoxz',
+    name: 'Cloudflare Pages Edge Alternate (SignaSovereign)',
+    domain: 'neoxz-engineering-inc.pages.dev',
+    category: 'NEOXZ Cloud Mesh',
+    bindingTarget: 'Active Cloudflare Alternate Edge for neoxz.com (Going Live)',
+    syncStatus: 'SYNCHRONIZED',
+    lastSyncedAt: bootTime,
+  },
 ];
 
 const collaborationsState: EuLoginCollaborationRecord[] = [];

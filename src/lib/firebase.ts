@@ -33,11 +33,17 @@ try {
 }
 export const auth = authInstance;
 
-const databaseId = (firebaseConfig as any).firestoreDatabaseId;
+export const SOVEREIGN_FIRESTORE_DATABASE_ID =
+  'ai-studio-remixneoxzadmind-6b23a1b1-2c34-4d9c-87e3-4d0de311039e';
+
+const databaseId =
+  (firebaseConfig as any).firestoreDatabaseId || SOVEREIGN_FIRESTORE_DATABASE_ID;
 let dbInstance;
 try {
   dbInstance = initializeFirestore(app, {
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: { timeoutSeconds: 8 },
+    ignoreUndefinedProperties: true,
   }, databaseId);
 } catch (_) {
   dbInstance = getFirestore(app, databaseId);
@@ -47,6 +53,8 @@ export const db = dbInstance;
 const provider = new GoogleAuthProvider();
 // Request the Google Workspace scopes configured for this application
 provider.addScope('https://www.googleapis.com/auth/drive');
+provider.addScope('https://www.googleapis.com/auth/drive.file');
+provider.addScope('https://www.googleapis.com/auth/drive.metadata.readonly');
 provider.addScope('https://www.googleapis.com/auth/spreadsheets');
 provider.addScope('https://www.googleapis.com/auth/calendar');
 provider.addScope('https://www.googleapis.com/auth/documents');

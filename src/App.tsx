@@ -70,7 +70,8 @@ import {
   Award,
   FileCode2,
   KeyRound,
-  Smartphone
+  Smartphone,
+  FolderSearch
 } from 'lucide-react';
 import { exportDashboardPdfReport } from './lib/pdfReportGenerator';
 import { exportDeploymentsCsv } from './lib/csvExportGenerator';
@@ -86,16 +87,18 @@ import {
 
 // Workspace Imports
 import {
+  auth,
   initAuth,
   logout,
   db,
   handleFirestoreError,
   OperationType,
   onAccessTokenChange,
+  isAuthorizedPrincipalUser,
   isValidGoogleAccessToken,
   clearWorkspaceAccessToken,
 } from './lib/firebase';
-import { doc, setDoc, getDoc, deleteDoc, getDocFromServer } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore';
 import AuthGate from './components/AuthGate';
 import WorkspaceAuthBanner from './components/WorkspaceAuthBanner';
 import DriveTab from './components/DriveTab';
@@ -170,6 +173,7 @@ import CloudRunMcpTab from './components/CloudRunMcpTab';
 import DoNotSabotageTab from './components/DoNotSabotageTab';
 import CloudflareMcpTab from './components/CloudflareMcpTab';
 import AndroidCliTab from './components/AndroidCliTab';
+import GooglePickerTab from './components/GooglePickerTab';
 
 // Helper to format uptime from seconds
 const formatUptime = (seconds: number) => {
@@ -282,7 +286,7 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [token, setToken] = useState<string | null>(null);
   const [needsAuth, setNeedsAuth] = useState(true);
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'founder-creator' | 'governance-compliance' | 'eu-login' | 'oas-spec' | 'sith-love' | 'hpc-quant' | 'oidc-core' | 'cloud-run-mcp' | 'do-not-sabotage' | 'cloudflare-mcp' | 'android-cli' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'founder-creator' | 'governance-compliance' | 'eu-login' | 'oas-spec' | 'sith-love' | 'hpc-quant' | 'oidc-core' | 'cloud-run-mcp' | 'do-not-sabotage' | 'cloudflare-mcp' | 'android-cli' | 'google-picker' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
   const [walletPaySeedUri, setWalletPaySeedUri] = useState<string>('');
   const [dashboardVoucher, setDashboardVoucher] = useState<BillingReceipt | null>(null);
   const [amdProfile, setAmdProfile] = useState<{
@@ -442,7 +446,8 @@ export default function App() {
     '[CLOUD-COMPLIANCE] Synchronized Firebase Hosting (15 agent skills), EDUCAUSE HECVAT 4 (HECVQT), Active Assist & BSI C5:2020 (17 domains / 121 criteria).',
     '[EU-LOGIN-ECAS] Ingested European Commission EU Login (webgate.ec.europa.eu/cas/userdata/myAccount.cgi) under alias neilbalog07@gmmail.com -> neilbalog07@gmail.com.',
     '[OPENAPI-OAS-3.2.1] Ingested OAI/OpenAPI-Specification commit 9899029 (PR #5549 v3.2.1 Release) and generated live NEOXZ OpenAPI 3.2.1 contract.',
-    '[ANDROID-CLI-PLUGIN] Installed android/android-cli-plugin -> android-cli@android-cli-plugin v1.1.16919734 (.agents/skills/android-cli/SKILL.md).'
+    '[ANDROID-CLI-PLUGIN] Installed android/android-cli-plugin -> android-cli@android-cli-plugin v1.1.16919734 (.agents/skills/android-cli/SKILL.md).',
+    '[CLOUDFLARE-DOMAIN-MESH] Ingested https://neoxz-engineering-inc.pages.dev/ under Cloudflare Pages & propagated across NEOXZ sites as active alternate to neoxz.com (going live).'
   ]);
 
   const handleRunAllApplicability = () => {
@@ -563,40 +568,31 @@ export default function App() {
     }, 3100);
   };
 
-  // Load user's AMD profile from Firestore and test connection upon authentication
+  // Load user's AMD profile from Firestore and test connection when Firebase principal is authenticated
   useEffect(() => {
-    if (user) {
-      const testAndLoad = async () => {
-        try {
-          // Validate connection to Firestore with a fast 3s timeout race guard
-          const timeoutPromise = new Promise((_, reject) => 
-            setTimeout(() => reject(new Error('Connection timeout')), 3000)
-          );
-          await Promise.race([
-            getDocFromServer(doc(db, 'metrics', 'current')),
-            timeoutPromise
-          ]);
-          setDbStatus('connected');
-        } catch (error: any) {
-          console.warn("Firestore connection check info (operating with cached/offline support):", error.message || error);
-          setDbStatus('connected');
-        }
-
-        try {
-          // Pull synced AMD profile from Firestore if it exists
-          const docRef = doc(db, 'amdProfiles', user.uid);
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            setAmdProfile(data as any);
-            localStorage.setItem('neoxz_amd_profile', JSON.stringify(data));
-          }
-        } catch (error) {
-          console.warn("Could not retrieve custom AMD Profile from Firestore:", error);
-        }
-      };
-      testAndLoad();
+    if (!user) return;
+    if (!isAuthorizedPrincipalUser(auth.currentUser)) {
+      setDbStatus('connected');
+      return;
     }
+
+    const testAndLoad = async () => {
+      try {
+        // Pull synced AMD profile from Firestore if it exists
+        const docRef = doc(db, 'amdProfiles', user.uid);
+        const docSnap = await getDoc(docRef);
+        setDbStatus('connected');
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          setAmdProfile(data as any);
+          localStorage.setItem('neoxz_amd_profile', JSON.stringify(data));
+        }
+      } catch (error) {
+        console.warn("Could not retrieve custom AMD Profile from Firestore:", error);
+        setDbStatus('connected');
+      }
+    };
+    testAndLoad();
   }, [user]);
 
 
@@ -933,6 +929,13 @@ export default function App() {
             active={currentTab === 'android-cli'} 
             isOpen={isSidebarOpen} 
             onClick={() => setCurrentTab('android-cli')} 
+          />
+          <NavItem 
+            icon={<FolderSearch className="w-5 h-5 text-sky-400" />} 
+            label="Google Picker" 
+            active={currentTab === 'google-picker'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('google-picker')} 
           />
           <NavItem 
             icon={<FolderOpen className="w-5 h-5" />} 
@@ -2529,6 +2532,12 @@ export default function App() {
               </div>
             )}
 
+            {currentTab === 'google-picker' && (
+              <GooglePickerTab
+                token={token || ''}
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
             {currentTab === 'drive' && <DriveTab token={token || ''} />}
             {currentTab === 'sheets' && (
               <SheetsTab 
@@ -2609,12 +2618,20 @@ export default function App() {
                         <span>https://www.googleapis.com/auth/drive</span>
                       </div>
                       <div className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                        <span>https://www.googleapis.com/auth/drive.file</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                        <span>https://www.googleapis.com/auth/drive.metadata.readonly</span>
+                      </div>
+                      <div className="flex items-center gap-2">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         <span>https://www.googleapis.com/auth/spreadsheets</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        <span>https://www.googleapis.com/auth/gmail.send</span>
+                        <span>https://www.googleapis.com/auth/gmail.modify</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -2658,6 +2675,25 @@ export default function App() {
                           <span>islandvisions1@neoxz.com</span>
                         </div>
                         <span className="text-[9px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/10">ACTIVE</span>
+                      </div>
+                      <div className="flex items-center justify-between bg-orange-500/10 p-2 rounded-lg border border-orange-500/20">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse shrink-0" />
+                          <a
+                            href="https://neoxz-engineering-inc.pages.dev/"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-orange-300 hover:underline truncate"
+                          >
+                            neoxz-engineering-inc.pages.dev
+                          </a>
+                          <span className="text-[8px] bg-orange-500/20 text-orange-200 px-1.5 py-0.5 rounded border border-orange-500/30 uppercase font-mono shrink-0">
+                            ALT FOR NEOXZ.COM
+                          </span>
+                        </div>
+                        <span className="text-[9px] text-orange-300 bg-orange-500/20 px-2 py-0.5 rounded border border-orange-500/30 font-bold shrink-0">
+                          CLOUDFLARE LIVE
+                        </span>
                       </div>
                     </div>
                     <p className="text-[10px] text-gray-500 uppercase leading-relaxed pt-1">

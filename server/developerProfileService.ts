@@ -63,7 +63,7 @@ let profileState: FounderDeveloperProfile = {
     'Google Cloud Vertex AI User (roles/aiplatform.user)',
     'Firebase & Cross-Cloud Architect',
   ],
-  syncedPlatformsCount: 16,
+  syncedPlatformsCount: 17,
   sovereignChecksum: computeChecksum(`${CANONICAL_VANITY_URL}|${CANONICAL_PROFILE_URL}|${PRINCIPAL_EMAIL}|${nowInitial}`),
   ingestedAt: nowInitial,
   lastSyncedAt: nowInitial,
@@ -206,6 +206,14 @@ const PLATFORM_SEEDS: PlatformSeed[] = [
     tabId: 'mintlify',
     bindingTarget: 'neoxz-engineering-inc.mintlify.site',
     capabilities: ['Founder Author Attribution', 'Dual MCP Indexing', 'Developer Portal Quickstart'],
+  },
+  {
+    platformId: 'cloudflare-pages-mesh',
+    name: 'Cloudflare Pages & Edge DNS Mesh',
+    category: 'Google & Cloud',
+    tabId: 'cloudflare-mcp',
+    bindingTarget: 'neoxz-engineering-inc.pages.dev (Alternate to neoxz.com)',
+    capabilities: ['Cloudflare Pages Alternate Edge', 'Cross-Site Domain Propagation', 'Code Mode MCP Bridge'],
   },
 ];
 

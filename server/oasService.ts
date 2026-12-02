@@ -141,6 +141,14 @@ export function buildNeoxzOpenApiDocument(): Record<string, any> {
         url: 'https://neoxz-core-alpha-v16-pro.web.app',
         description: 'Firebase Hosting Edge Origin (neoxz-core-alpha-v16-pro)',
       },
+      {
+        url: 'https://neoxz.com',
+        description: 'Primary NEOXZ Sovereign Domain (Going Live)',
+      },
+      {
+        url: 'https://neoxz-engineering-inc.pages.dev',
+        description: 'Cloudflare Pages Alternate Edge Origin (for neoxz.com)',
+      },
     ],
     tags: [
       { name: 'System', description: 'Health, telemetry, and node diagnostics' },

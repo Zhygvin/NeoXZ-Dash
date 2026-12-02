@@ -11,7 +11,7 @@ export const LOOKER_INITIAL_CONFIG: LookerInstanceConfig = {
   requireMatchingGoogleEmail: true,
   userAccountEmail: "neilbalog07@gmail.com",
   lookerUserRole: "Admin",
-  domainAllowlist: ["neoxz.com", "gmail.com", "google.com", "jotform.com"],
+  domainAllowlist: ["neoxz.com", "neoxz-engineering-inc.pages.dev", "gmail.com", "google.com", "jotform.com"],
   oauthClientId: "81663091965-looker-connected-sheets.apps.googleusercontent.com",
   bigQueryBiEngineAccelerated: true,
   status: "ACTIVE_ENABLED",

@@ -9,11 +9,13 @@ import {
   Copy,
   Database,
   ExternalLink,
+  Globe,
   Lock,
   Play,
   RefreshCw,
   Save,
   Search,
+  Share2,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -51,7 +53,7 @@ interface CloudflareMcpTabProps {
   onNavigateToTab?: (tab: string) => void;
 }
 
-type CfSubView = 'schema' | 'search' | 'execute' | 'collaborate';
+type CfSubView = 'domains' | 'schema' | 'search' | 'execute' | 'collaborate';
 
 interface FirestoreCloudflareMcpSnapshotDoc {
   snapshotId: string;
@@ -125,7 +127,12 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const [activeView, setActiveView] = useState<CfSubView>('schema');
+  const [ingestingDomain, setIngestingDomain] = useState(false);
+  const [propagatingDomain, setPropagatingDomain] = useState(false);
+  const [domainInputUrl, setDomainInputUrl] = useState('https://neoxz-engineering-inc.pages.dev/');
+  const [alternateForDomain, setAlternateForDomain] = useState('neoxz.com');
+
+  const [activeView, setActiveView] = useState<CfSubView>('domains');
 
   // Config state
   const [allowReadOnly, setAllowReadOnly] = useState(true);
@@ -259,6 +266,68 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
       setErrorMsg(err?.message || 'Ingestion failed.');
     } finally {
       setIngesting(false);
+    }
+  };
+
+  const handleIngestDomain = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setIngestingDomain(true);
+    setErrorMsg(null);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/cloudflare-mcp/ingest-domain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domainUrl: domainInputUrl.trim(),
+          alternateForDomain: alternateForDomain.trim() || 'neoxz.com',
+          propagateAll: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Cloudflare domain ingestion failed.');
+      }
+      setState(data.state);
+      applyConfigFromState(data.state);
+      setStatusNotice(
+        `Ingested ${data.ingestedDomain.url} (${data.ingestedDomain.status} · HTTP ${
+          data.ingestedDomain.httpStatus ?? 'DNS'
+        }) and propagated across ${data.domainMesh.propagatedCount}/${
+          data.domainMesh.totalSitesCount
+        } NEOXZ sites as alternate to ${data.domainMesh.primaryDomain}.`
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Cloudflare domain ingestion error.');
+    } finally {
+      setIngestingDomain(false);
+    }
+  };
+
+  const handlePropagateAllSites = async () => {
+    setPropagatingDomain(true);
+    setErrorMsg(null);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/cloudflare-mcp/propagate-domain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          alternateUrl: domainInputUrl.trim() || state?.domainMesh?.alternateDomain,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to propagate alternate domain.');
+      }
+      setState(data.state);
+      setStatusNotice(
+        `Propagated ${data.domainMesh.alternateDomain} across ${data.domainMesh.propagatedCount}/${data.domainMesh.totalSitesCount} NEOXZ sites (alternate to ${data.domainMesh.primaryDomain}).`
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Propagation failed.');
+    } finally {
+      setPropagatingDomain(false);
     }
   };
 
@@ -590,6 +659,7 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
       <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
         {(
           [
+            { id: 'domains', label: 'Cloudflare Domain Mesh & Propagation', icon: Globe },
             { id: 'schema', label: 'Code Mode Tools & Token Economics', icon: Code2 },
             { id: 'search', label: 'search() OpenAPI Explorer', icon: Search },
             { id: 'execute', label: 'execute() Safe Sandbox & Policy', icon: Play },
@@ -614,6 +684,242 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
           );
         })}
       </div>
+
+      {/* SUBVIEW 0: CLOUDFLARE DOMAIN MESH & CROSS-SITE PROPAGATION */}
+      {activeView === 'domains' && state.domainMesh && (
+        <div className="space-y-6">
+          {/* Domain Ingest & Propagate Control Bar */}
+          <form
+            onSubmit={handleIngestDomain}
+            className="bg-[#0d111a] border border-orange-500/30 rounded-xl p-5 space-y-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-orange-400">
+                  <Globe className="w-4 h-4" />
+                  <span>Cloudflare Pages Alternate Edge &amp; NEOXZ Domain Propagation</span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  Ingest and live-probe Cloudflare domains (HTTPS + DNS A/CNAME + cf-ray) and
+                  propagate <code className="text-orange-300">{state.domainMesh.alternateDomain}</code>{' '}
+                  across every NEOXZ surface as active alternate while{' '}
+                  <code className="text-emerald-300">{state.domainMesh.primaryDomain}</code> goes live.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                  {state.domainMesh.propagatedCount}/{state.domainMesh.totalSitesCount} Sites Propagated
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+              <div className="lg:col-span-5">
+                <label className="block text-xs font-mono text-slate-400 mb-1">
+                  Cloudflare Domain URL to Ingest
+                </label>
+                <input
+                  type="url"
+                  value={domainInputUrl}
+                  onChange={(e) => setDomainInputUrl(e.target.value)}
+                  placeholder="https://neoxz-engineering-inc.pages.dev/"
+                  className="w-full px-3 py-2 bg-[#070a10] border border-white/15 rounded-lg text-xs font-mono text-white focus:outline-none focus:border-orange-400"
+                />
+              </div>
+              <div className="lg:col-span-3">
+                <label className="block text-xs font-mono text-slate-400 mb-1">
+                  Alternate For Primary Domain
+                </label>
+                <input
+                  type="text"
+                  value={alternateForDomain}
+                  onChange={(e) => setAlternateForDomain(e.target.value)}
+                  placeholder="neoxz.com"
+                  className="w-full px-3 py-2 bg-[#070a10] border border-white/15 rounded-lg text-xs font-mono text-emerald-300 focus:outline-none focus:border-orange-400"
+                />
+              </div>
+              <div className="lg:col-span-4 flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={ingestingDomain}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3.5 py-2 bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${ingestingDomain ? 'animate-spin' : ''}`} />
+                  <span>{ingestingDomain ? 'Probing Live...' : 'Ingest & Live Probe'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePropagateAllSites}
+                  disabled={propagatingDomain}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{propagatingDomain ? 'Propagating...' : 'Propagate All Sites'}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Ingested Domain Telemetry Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {state.domainMesh.ingestedDomains.map((dom) => (
+              <div
+                key={dom.domainId}
+                className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
+                          dom.role === 'CLOUDFLARE_ALTERNATE_ACTIVE'
+                            ? 'bg-orange-500/15 border-orange-400/40 text-orange-300'
+                            : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                        }`}
+                      >
+                        {dom.role === 'CLOUDFLARE_ALTERNATE_ACTIVE'
+                          ? 'CLOUDFLARE ALTERNATE LIVE'
+                          : 'PRIMARY GOING LIVE'}
+                      </span>
+                      <span className="text-xs font-mono text-slate-400">{dom.provider}</span>
+                    </div>
+                    <a
+                      href={dom.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1.5 inline-flex items-center gap-1.5 text-base font-mono font-semibold text-white hover:text-orange-300 break-all"
+                    >
+                      <span>{dom.url}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                    {dom.pageTitle && (
+                      <div className="text-xs text-slate-300 mt-0.5">Title: {dom.pageTitle}</div>
+                    )}
+                  </div>
+                  <div className="text-right font-mono text-xs shrink-0">
+                    <div
+                      className={
+                        dom.httpStatus && dom.httpStatus < 400
+                          ? 'text-emerald-400 font-semibold'
+                          : 'text-amber-300 font-semibold'
+                      }
+                    >
+                      {dom.httpStatus ? `HTTP ${dom.httpStatus}` : dom.status}
+                    </div>
+                    <div className="text-slate-400 mt-0.5">{dom.latencyMs} ms</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <div className="text-slate-400 text-[11px]">DNS A Records</div>
+                    <div className="text-white mt-0.5 truncate">
+                      {dom.dnsARecords.length > 0 ? dom.dnsARecords.join(', ') : 'Pending resolve'}
+                    </div>
+                  </div>
+                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <div className="text-slate-400 text-[11px]">Cloudflare Edge / CF-RAY</div>
+                    <div className="text-orange-300 mt-0.5 truncate">
+                      {dom.cfRay || dom.serverHeader || 'cloudflare'}
+                    </div>
+                  </div>
+                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <div className="text-slate-400 text-[11px]">Paired / Alternate Target</div>
+                    <div className="text-emerald-300 mt-0.5 truncate">{dom.alternateForDomain}</div>
+                  </div>
+                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <div className="text-slate-400 text-[11px]">TLS &amp; Checksum</div>
+                    <div className="text-slate-200 mt-0.5 truncate">
+                      {dom.tlsActive ? 'TLS HTTPS' : 'DNS'} · {dom.sovereignChecksum.slice(0, 10)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Propagated NEOXZ Sites Table */}
+          <div className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-base font-semibold text-white">
+                  Propagated NEOXZ Site Registry (Alternate Failover Active)
+                </h3>
+              </div>
+              <span className="text-xs font-mono text-slate-400">
+                Checksum: {state.domainMesh.sovereignChecksum.slice(0, 14)}...
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs font-mono">
+                <thead>
+                  <tr className="border-b border-white/10 text-slate-400 uppercase text-[11px]">
+                    <th className="py-2.5 pr-3">NEOXZ Site / Service</th>
+                    <th className="py-2.5 pr-3">Primary Endpoint</th>
+                    <th className="py-2.5 pr-3">Cloudflare Alternate</th>
+                    <th className="py-2.5 pr-3">State</th>
+                    <th className="py-2.5 text-right">Hub</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {state.domainMesh.propagatedSites.map((site) => (
+                    <tr key={site.siteId} className="hover:bg-white/[0.02]">
+                      <td className="py-2.5 pr-3">
+                        <div className="text-white font-semibold">{site.siteName}</div>
+                        <div className="text-[11px] text-slate-400">{site.category}</div>
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-300">
+                        <span className="break-all">{site.primaryUrl}</span>
+                        <span
+                          className={`ml-2 text-[10px] px-1.5 py-0.5 rounded border ${
+                            site.primaryStatus === 'GOING_LIVE'
+                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                          }`}
+                        >
+                          {site.primaryStatus}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <a
+                          href={site.alternateUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-orange-300 hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>{site.alternateUrl}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px]">
+                          {site.propagationStatus}
+                        </span>
+                      </td>
+                      <td className="py-2.5 text-right">
+                        {onNavigateToTab && site.tabId !== 'cloudflare-mcp' ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateToTab(site.tabId)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#070a10] hover:bg-[#131926] border border-white/10 rounded text-slate-200 cursor-pointer"
+                          >
+                            <span>Open</span>
+                            <ArrowRight className="w-3 h-3 text-orange-400" />
+                          </button>
+                        ) : (
+                          <span className="text-slate-500">Active</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SUBVIEW 1: SCHEMA & TOKEN ECONOMICS */}
       {activeView === 'schema' && (

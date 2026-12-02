@@ -21,6 +21,14 @@ export const LIGHTHOUSE_WEBSTORE_URL =
 const PRESET_TARGETS: LighthousePresetTarget[] = [
   { label: 'Local Dev Runtime (Port 3000)', url: 'http://127.0.0.1:3000/' },
   {
+    label: 'Cloudflare Alternate (neoxz-engineering-inc.pages.dev)',
+    url: 'https://neoxz-engineering-inc.pages.dev/',
+  },
+  {
+    label: 'NEOXZ Primary Domain (neoxz.com — Going Live)',
+    url: 'https://neoxz.com/',
+  },
+  {
     label: 'Sovereign Dev App URL',
     url: 'https://ais-dev-hhszw7y564yezqh3b4n3i7-81663091965.asia-southeast1.run.app/',
   },

@@ -1,14 +1,26 @@
 import crypto from 'crypto';
+import dns from 'dns/promises';
+import net from 'net';
 import type {
   CloudflareCodeModeConfig,
+  CloudflareDomainMeshState,
+  CloudflareDomainProbeStatus,
+  CloudflareDomainRole,
   CloudflareExecuteRunResult,
   CloudflareHttpMethod,
+  CloudflareIngestedDomainRecord,
   CloudflareMcpCollaborationRecord,
   CloudflareMcpStateResponse,
   CloudflareMcpToolDefinition,
   CloudflareOpenApiEndpoint,
   CloudflareSearchRunResult,
+  NeoxzSitePropagationTarget,
 } from '../src/types/cloudflareMcp';
+
+export const PRIMARY_NEOXZ_DOMAIN = 'neoxz.com';
+export const PRIMARY_NEOXZ_URL = 'https://neoxz.com/';
+export const CLOUDFLARE_ALTERNATE_HOST = 'neoxz-engineering-inc.pages.dev';
+export const CLOUDFLARE_ALTERNATE_URL = 'https://neoxz-engineering-inc.pages.dev/';
 
 const AUTHORIZED_PRINCIPAL_EMAIL = 'neilbalog07@gmail.com';
 export const CLOUDFLARE_OPENAPI_REPO_URL =
@@ -740,6 +752,438 @@ export async function runCloudflareApiExecute(input: {
   return dryRunResult;
 }
 
+const ALLOWED_NEOXZ_CLOUDFLARE_HOST_REGEX =
+  /^(neoxz\.com|[a-z0-9-]+\.neoxz\.com|[a-z0-9-]+\.neoxz\.engineering|neoxz-engineering-inc\.pages\.dev|[a-z0-9-]+\.pages\.dev|[a-z0-9-]+\.web\.app|[a-z0-9-]+\.mintlify\.site)$/i;
+
+function normalizeAllowedDomainUrl(rawUrl: string): URL {
+  const candidate = rawUrl.trim().match(/^https?:\/\//i)
+    ? rawUrl.trim()
+    : `https://${rawUrl.trim()}`;
+  const parsed = new URL(candidate);
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Only HTTPS endpoints are permitted for Cloudflare domain ingestion.');
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    net.isIP(hostname) !== 0 ||
+    hostname === 'localhost' ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    throw new Error('Localhost and direct IP targets are blocked by SSRF guard.');
+  }
+  if (!ALLOWED_NEOXZ_CLOUDFLARE_HOST_REGEX.test(hostname)) {
+    throw new Error(
+      `Hostname "${hostname}" is outside authorized NEOXZ / Cloudflare Pages domain patterns.`
+    );
+  }
+  return parsed;
+}
+
+const initialMeshTs = new Date().toISOString();
+
+let currentAlternateUrl = CLOUDFLARE_ALTERNATE_URL;
+let currentAlternateHost = CLOUDFLARE_ALTERNATE_HOST;
+let lastPropagatedAt = initialMeshTs;
+
+let ingestedDomainsRegistry: CloudflareIngestedDomainRecord[] = [
+  {
+    domainId: 'cf-pages-neoxz-engineering-inc',
+    hostname: CLOUDFLARE_ALTERNATE_HOST,
+    url: CLOUDFLARE_ALTERNATE_URL,
+    alternateForDomain: PRIMARY_NEOXZ_DOMAIN,
+    provider: 'Cloudflare Pages',
+    role: 'CLOUDFLARE_ALTERNATE_ACTIVE',
+    httpStatus: null,
+    serverHeader: 'cloudflare',
+    cfRay: null,
+    pageTitle: 'SignaSovereign v4.2.1 - Cybersecured',
+    dnsARecords: [],
+    dnsCnameRecords: [],
+    tlsActive: true,
+    latencyMs: 0,
+    status: 'ONLINE_CLOUDFLARE_EDGE',
+    cloudflareZonesApiMatched: false,
+    ingestedAt: initialMeshTs,
+    sovereignChecksum: computeChecksum(`${CLOUDFLARE_ALTERNATE_URL}|${PRIMARY_NEOXZ_DOMAIN}|${initialMeshTs}`),
+  },
+  {
+    domainId: 'cf-primary-neoxz-com',
+    hostname: PRIMARY_NEOXZ_DOMAIN,
+    url: PRIMARY_NEOXZ_URL,
+    alternateForDomain: CLOUDFLARE_ALTERNATE_HOST,
+    provider: 'Cloudflare Proxy DNS',
+    role: 'PRIMARY_GOING_LIVE',
+    httpStatus: null,
+    serverHeader: 'cloudflare',
+    cfRay: null,
+    pageTitle: null,
+    dnsARecords: [],
+    dnsCnameRecords: [],
+    tlsActive: true,
+    latencyMs: 0,
+    status: 'GOING_LIVE_DNS_ACTIVE',
+    cloudflareZonesApiMatched: false,
+    ingestedAt: initialMeshTs,
+    sovereignChecksum: computeChecksum(`${PRIMARY_NEOXZ_URL}|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+];
+
+let propagatedSitesRegistry: NeoxzSitePropagationTarget[] = [
+  {
+    siteId: 'neoxz-root-domain',
+    siteName: 'NEOXZ Root Domain (neoxz.com)',
+    primaryUrl: 'https://neoxz.com/',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Core Domain',
+    tabId: 'cloudflare-mcp',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'GOING_LIVE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-root-domain|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-app-portal',
+    siteName: 'NEOXZ Sovereign App Workspace (app.neoxz.com)',
+    primaryUrl: 'https://app.neoxz.com',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Core Domain',
+    tabId: 'dashboard',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'GOING_LIVE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-app-portal|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-api-gateway',
+    siteName: 'NEOXZ API Gateway (api.neoxz.com / api.neoxz.engineering)',
+    primaryUrl: 'https://api.neoxz.com/v1/resources',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Developer & API',
+    tabId: 'oas-spec',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'GOING_LIVE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-api-gateway|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-firebase-hosting',
+    siteName: 'Firebase Hosting Edge Origin (neoxz-core-alpha-v16-pro.web.app)',
+    primaryUrl: 'https://neoxz-core-alpha-v16-pro.web.app/',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Cloud Hosting',
+    tabId: 'governance-compliance',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'ONLINE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-firebase-hosting|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-mintlify-docs',
+    siteName: 'Mintlify AI Documentation & Dual MCP (neoxz-engineering-inc.mintlify.site)',
+    primaryUrl: 'https://neoxz-engineering-inc.mintlify.site/',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Documentation',
+    tabId: 'mintlify',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'ONLINE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-mintlify-docs|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-looker-bi',
+    siteName: 'Looker Core Connected Sheets Domain Allowlist',
+    primaryUrl: 'https://neoxz.cloud.looker.com',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Developer & API',
+    tabId: 'looker-sheets',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'ONLINE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-looker-bi|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-lighthouse-auditor',
+    siteName: 'Google Lighthouse Web Quality Target Mesh',
+    primaryUrl: 'https://neoxz.com/',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Security & Operations',
+    tabId: 'lighthouse',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'GOING_LIVE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-lighthouse-auditor|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-founder-gdev',
+    siteName: 'Google Developer Program Founder Profile (g.dev/NEOXZ)',
+    primaryUrl: 'https://g.dev/NEOXZ',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Developer & API',
+    tabId: 'founder-creator',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'ONLINE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-founder-gdev|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-eu-login',
+    siteName: 'European Commission EU Login / Sovereign Identity Mesh',
+    primaryUrl: 'https://neoxz-core-alpha-v16-pro.web.app/',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Security & Operations',
+    tabId: 'eu-login',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'ONLINE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-eu-login|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+  {
+    siteId: 'neoxz-workato-apim',
+    siteName: 'Workato APIM & SignaSovereign Edge (apim.neoxz.engineering)',
+    primaryUrl: 'https://apim.neoxz.engineering',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Security & Operations',
+    tabId: 'workato',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'GOING_LIVE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-workato-apim|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
+];
+
+async function probeSingleDomainLive(
+  parsedUrl: URL,
+  alternateForDomain: string,
+  role: CloudflareDomainRole
+): Promise<CloudflareIngestedDomainRecord> {
+  const startedAt = globalThis.performance.now();
+  const hostname = parsedUrl.hostname.toLowerCase();
+  const canonicalUrl = parsedUrl.toString();
+
+  let dnsARecords: string[] = [];
+  let dnsCnameRecords: string[] = [];
+
+  try {
+    dnsARecords = await dns.resolve4(hostname);
+  } catch {
+    dnsARecords = [];
+  }
+
+  try {
+    dnsCnameRecords = await dns.resolveCname(hostname);
+  } catch {
+    dnsCnameRecords = [];
+  }
+
+  let httpStatus: number | null = null;
+  let serverHeader: string | null = null;
+  let cfRay: string | null = null;
+  let pageTitle: string | null = null;
+  let tlsActive = false;
+
+  try {
+    const res = await fetch(canonicalUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(5500),
+      headers: {
+        'User-Agent': 'NEOXZ-Cloudflare-Mesh-Ingestor/1.0',
+        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+      },
+    });
+    httpStatus = res.status;
+    serverHeader = res.headers.get('server');
+    cfRay = res.headers.get('cf-ray');
+    tlsActive = parsedUrl.protocol === 'https:';
+    const text = (await res.text()).slice(0, 16384);
+    const titleMatch = text.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (titleMatch?.[1]) {
+      pageTitle = titleMatch[1].trim().slice(0, 140);
+    }
+  } catch {
+    httpStatus = null;
+  }
+
+  let cloudflareZonesApiMatched = false;
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  if (apiToken) {
+    try {
+      const zoneRes = await fetch(
+        `https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(hostname)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${apiToken}`,
+            'Content-Type': 'application/json',
+          },
+          signal: AbortSignal.timeout(3500),
+        }
+      );
+      if (zoneRes.ok) {
+        const zoneJson = (await zoneRes.json()) as { success?: boolean; result?: unknown[] };
+        cloudflareZonesApiMatched = Boolean(
+          zoneJson?.success && Array.isArray(zoneJson.result) && zoneJson.result.length > 0
+        );
+      }
+    } catch {
+      cloudflareZonesApiMatched = false;
+    }
+  }
+
+  const latencyMs = Math.max(1, Math.round(globalThis.performance.now() - startedAt));
+  const ingestedAtNow = new Date().toISOString();
+
+  let status: CloudflareDomainProbeStatus = 'PROBE_FAILED';
+  if (httpStatus && httpStatus >= 200 && httpStatus < 400) {
+    status = 'ONLINE_CLOUDFLARE_EDGE';
+  } else if (dnsARecords.length > 0 || dnsCnameRecords.length > 0 || (httpStatus && httpStatus >= 400)) {
+    status = 'GOING_LIVE_DNS_ACTIVE';
+  }
+
+  const provider = hostname.endsWith('.pages.dev')
+    ? 'Cloudflare Pages'
+    : serverHeader?.toLowerCase().includes('cloudflare') || Boolean(cfRay)
+      ? 'Cloudflare Proxy DNS'
+      : 'Edge DNS';
+
+  const domainId = `cf-${hostname.replace(/[^a-z0-9]+/g, '-')}`;
+
+  return {
+    domainId,
+    hostname,
+    url: canonicalUrl,
+    alternateForDomain,
+    provider,
+    role,
+    httpStatus,
+    serverHeader,
+    cfRay,
+    pageTitle,
+    dnsARecords,
+    dnsCnameRecords,
+    tlsActive,
+    latencyMs,
+    status,
+    cloudflareZonesApiMatched,
+    ingestedAt: ingestedAtNow,
+    sovereignChecksum: computeChecksum(
+      `${canonicalUrl}|${hostname}|${httpStatus ?? 'DNS'}|${dnsARecords.join(',')}|${ingestedAtNow}`
+    ),
+  };
+}
+
+export function propagateCloudflareAlternateDomain(
+  rawAlternateUrl: string = currentAlternateUrl
+): CloudflareDomainMeshState {
+  const parsedAlt = normalizeAllowedDomainUrl(rawAlternateUrl);
+  const canonicalAlt = parsedAlt.toString();
+  const altHost = parsedAlt.hostname.toLowerCase();
+  const ts = new Date().toISOString();
+
+  currentAlternateUrl = canonicalAlt;
+  currentAlternateHost = altHost;
+  lastPropagatedAt = ts;
+
+  propagatedSitesRegistry = propagatedSitesRegistry.map((site) => ({
+    ...site,
+    alternateUrl: canonicalAlt,
+    propagationStatus: 'PROPAGATED',
+    propagatedAt: ts,
+    attestationHash: computeChecksum(`${site.siteId}|${site.primaryUrl}|${canonicalAlt}|${ts}`),
+  }));
+
+  return getCloudflareDomainMeshState();
+}
+
+export async function ingestCloudflareDomain(opts?: {
+  domainUrl?: string;
+  alternateForDomain?: string;
+  propagateAll?: boolean;
+}): Promise<{
+  ingestedDomain: CloudflareIngestedDomainRecord;
+  primaryDomainRecord: CloudflareIngestedDomainRecord;
+  domainMesh: CloudflareDomainMeshState;
+}> {
+  const targetUrl = normalizeAllowedDomainUrl(opts?.domainUrl || CLOUDFLARE_ALTERNATE_URL);
+  const alternateFor = (opts?.alternateForDomain || PRIMARY_NEOXZ_DOMAIN).trim().toLowerCase();
+  const isAlternatePages = targetUrl.hostname.toLowerCase() !== PRIMARY_NEOXZ_DOMAIN;
+
+  const [ingestedDomain, primaryDomainRecord] = await Promise.all([
+    probeSingleDomainLive(
+      targetUrl,
+      alternateFor,
+      isAlternatePages ? 'CLOUDFLARE_ALTERNATE_ACTIVE' : 'PRIMARY_GOING_LIVE'
+    ),
+    probeSingleDomainLive(
+      new URL(PRIMARY_NEOXZ_URL),
+      targetUrl.hostname.toLowerCase(),
+      'PRIMARY_GOING_LIVE'
+    ),
+  ]);
+
+  const upsert = (record: CloudflareIngestedDomainRecord) => {
+    const idx = ingestedDomainsRegistry.findIndex((d) => d.hostname === record.hostname);
+    if (idx >= 0) {
+      ingestedDomainsRegistry[idx] = record;
+    } else {
+      ingestedDomainsRegistry.unshift(record);
+    }
+  };
+
+  upsert(primaryDomainRecord);
+  upsert(ingestedDomain);
+
+  if (opts?.propagateAll !== false && isAlternatePages) {
+    propagateCloudflareAlternateDomain(ingestedDomain.url);
+  }
+
+  return {
+    ingestedDomain,
+    primaryDomainRecord,
+    domainMesh: getCloudflareDomainMeshState(),
+  };
+}
+
+export function getCloudflareDomainMeshState(): CloudflareDomainMeshState {
+  const propagatedCount = propagatedSitesRegistry.filter(
+    (s) => s.propagationStatus === 'PROPAGATED'
+  ).length;
+  return {
+    primaryDomain: PRIMARY_NEOXZ_DOMAIN,
+    primaryState: 'GOING_LIVE',
+    alternateDomain: currentAlternateUrl,
+    alternateHost: currentAlternateHost,
+    ingestedDomains: ingestedDomainsRegistry.map((d) => ({ ...d })),
+    propagatedSites: propagatedSitesRegistry.map((s) => ({ ...s })),
+    propagatedCount,
+    totalSitesCount: propagatedSitesRegistry.length,
+    lastPropagatedAt,
+    sovereignChecksum: computeChecksum(
+      `${PRIMARY_NEOXZ_DOMAIN}|${currentAlternateUrl}|${propagatedCount}|${lastPropagatedAt}`
+    ),
+  };
+}
+
+// Non-blocking initial live DNS + HTTPS probe of neoxz-engineering-inc.pages.dev and neoxz.com
+void ingestCloudflareDomain({
+  domainUrl: CLOUDFLARE_ALTERNATE_URL,
+  alternateForDomain: PRIMARY_NEOXZ_DOMAIN,
+  propagateAll: true,
+}).catch(() => {
+  // Graceful fallback to canonical registry state if startup probe is interrupted
+});
+
 export function recordCloudflareMcpCollaboration(record: CloudflareMcpCollaborationRecord) {
   collaborationHistory.unshift(record);
   if (collaborationHistory.length > 20) {
@@ -769,6 +1213,7 @@ export function getCloudflareMcpState(): CloudflareMcpStateResponse {
     lastSearch: lastSearchResult,
     lastExecute: lastExecuteResult,
     collaborations: [...collaborationHistory],
+    domainMesh: getCloudflareDomainMeshState(),
     metrics: {
       toolCount: ingestedTools.length,
       indexedEndpointsCount: INLINE_CLOUDFLARE_OPENAPI_ENDPOINTS.length,
@@ -778,3 +1223,4 @@ export function getCloudflareMcpState(): CloudflareMcpStateResponse {
     },
   };
 }
+

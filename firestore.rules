@@ -904,6 +904,23 @@ service cloud.firestore {
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
     }
 
+    // Google Picker Drive Selection reference validation
+    function isValidGooglePickerSelection(data) {
+      return data.keys().hasAll(['selectionId', 'fileId', 'fileName', 'mimeType', 'viewPreset', 'webViewLink', 'sizeBytes', 'isShared', 'ownerEmail', 'enforcedBy', 'pickedAt'])
+        && data.keys().hasOnly(['selectionId', 'fileId', 'fileName', 'mimeType', 'viewPreset', 'webViewLink', 'sizeBytes', 'isShared', 'ownerEmail', 'enforcedBy', 'pickedAt'])
+        && data.selectionId is string && data.selectionId.size() >= 1 && data.selectionId.size() <= 128
+        && data.fileId is string && data.fileId.size() >= 1 && data.fileId.size() <= 256
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 512
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 256
+        && data.viewPreset is string && (data.viewPreset == 'all_docs' || data.viewPreset == 'documents' || data.viewPreset == 'spreadsheets' || data.viewPreset == 'folders' || data.viewPreset == 'upload')
+        && data.webViewLink is string && data.webViewLink.size() <= 1024
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 1099511627776
+        && data.isShared is bool
+        && data.ownerEmail is string && data.ownerEmail.size() <= 160
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.pickedAt is string && data.pickedAt.size() >= 1 && data.pickedAt.size() <= 64;
+    }
+
     // Rules for Metrics collection (Sovereign Principal Read-Only)
     match /metrics/{docId} {
       allow get: if isSovereignPrincipal() && isValidId(docId);
@@ -973,7 +990,7 @@ service cloud.firestore {
 
     // Rules for Business Emails collection
     match /businessEmails/{emailId} {
-      allow get: if isSovereignPrincipal() && isValidId(emailId) && existing().owner == request.auth.uid;
+      allow get: if isSovereignPrincipal() && isValidId(emailId) && (resource == null || existing().owner == request.auth.uid);
       allow list: if isSovereignPrincipal() && existing().owner == request.auth.uid;
       allow create: if isSovereignPrincipal() && isValidId(emailId) && isValidBusinessEmail(incoming());
       allow update: if isSovereignPrincipal()
@@ -1030,7 +1047,7 @@ service cloud.firestore {
 
     // Rules for User Notifications collection
     match /notifications/{notificationId} {
-      allow get: if isSovereignPrincipal() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow get: if isSovereignPrincipal() && isValidId(notificationId) && (resource == null || existing().userId == request.auth.uid);
       allow list: if isSovereignPrincipal() && existing().userId == request.auth.uid;
       allow create: if isSovereignPrincipal() && isValidId(notificationId) && isValidAppNotification(incoming()) && incoming().id == notificationId;
       allow update: if isSovereignPrincipal()
@@ -1112,7 +1129,7 @@ service cloud.firestore {
 
     // Rules for Vertex AI IAM Roles collection
     match /vertexIamRoles/{roleId} {
-      allow get: if isSovereignPrincipal() && isValidId(roleId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(roleId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal() && isValidId(roleId) && isValidVertexIamRole(incoming()) && incoming().id == roleId;
       allow update: if isSovereignPrincipal()
@@ -1142,7 +1159,7 @@ service cloud.firestore {
 
     // Rules for Gemina Documents collection
     match /geminaDocuments/{docId} {
-      allow get: if isSovereignPrincipal() && isValidId(docId) && existing().ownerEmail == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(docId) && (resource == null || existing().ownerEmail == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().ownerEmail == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal() && isValidId(docId) && isValidGeminaDocument(incoming()) && incoming().id == docId;
       allow update: if isSovereignPrincipal()
@@ -1169,7 +1186,7 @@ service cloud.firestore {
 
     // Rules for Compute Engine v1 Discovery Snapshots collection
     match /computeDiscoverySnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal() && isValidId(snapshotId) && isValidComputeDiscoverySnapshot(incoming()) && incoming().id == snapshotId;
       allow update: if isSovereignPrincipal()
@@ -1185,7 +1202,7 @@ service cloud.firestore {
 
     // Rules for MCP Toolbox for Databases Configurations collection
     match /mcpToolboxConfigs/{configId} {
-      allow get: if isSovereignPrincipal() && isValidId(configId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(configId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal() && isValidId(configId) && isValidMcpToolboxConfig(incoming()) && incoming().id == configId;
       allow update: if isSovereignPrincipal()
@@ -1200,7 +1217,7 @@ service cloud.firestore {
 
     // Rules for Google Maps Platform Sovereign GeoWaypoints collection
     match /geoWaypoints/{waypointId} {
-      allow get: if isSovereignPrincipal() && isValidId(waypointId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(waypointId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal() && isValidId(waypointId) && isValidGeoWaypoint(incoming()) && incoming().id == waypointId;
       allow update: if isSovereignPrincipal()
@@ -1215,7 +1232,7 @@ service cloud.firestore {
 
     // Rules for Reown WalletKit.Pay Settlement Ledger (Terminal State Locking & Delete Prohibition)
     match /walletPayTransactions/{payId} {
-      allow get: if isSovereignPrincipal() && isValidId(payId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(payId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(payId)
@@ -1239,7 +1256,7 @@ service cloud.firestore {
 
     // Rules for Google Lighthouse Audit Snapshots (Immutable point-in-time reports, owner delete permitted)
     match /lighthouseAudits/{auditId} {
-      allow get: if isSovereignPrincipal() && isValidId(auditId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(auditId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(auditId)
@@ -1251,7 +1268,7 @@ service cloud.firestore {
 
     // Rules for NEOXZ & Founder Funds Co-Allocation Settlement Ledger (Immutable Financial Audit Log)
     match /founderFundAllocations/{allocId} {
-      allow get: if isSovereignPrincipal() && isValidId(allocId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(allocId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(allocId)
@@ -1262,7 +1279,7 @@ service cloud.firestore {
 
     // Rules for Tokenized NEOXZ & Founder Assets Ingested into WalletConnect
     match /tokenizedFundAssets/{tokenId} {
-      allow get: if isSovereignPrincipal() && isValidId(tokenId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(tokenId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(tokenId)
@@ -1284,7 +1301,7 @@ service cloud.firestore {
 
     // Rules for NEOXZ AERODYNAMICS DESIGN Snapshots (Immutable point-in-time CFD & Monetization snapshots)
     match /aerodynamicsDesigns/{designId} {
-      allow get: if isSovereignPrincipal() && isValidId(designId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(designId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(designId)
@@ -1296,7 +1313,7 @@ service cloud.firestore {
 
     // Rules for Google Developer Program Founder Creators Profiles (g.dev/NEOXZ)
     match /founderDeveloperProfiles/{profileId} {
-      allow get: if isSovereignPrincipal() && isValidId(profileId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(profileId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(profileId)
@@ -1318,7 +1335,7 @@ service cloud.firestore {
 
     // Rules for Immutable Founder Creators Gemini 4 Hydrogen Collaboration Snapshots
     match /founderCreatorCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1330,7 +1347,7 @@ service cloud.firestore {
 
     // Rules for Immutable Multi-Framework Governance & Hosting Compliance Snapshots
     match /governanceComplianceSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1342,7 +1359,7 @@ service cloud.firestore {
 
     // Rules for Google Cloud Active Assist Lifecycle Actions
     match /activeAssistActions/{actionId} {
-      allow get: if isSovereignPrincipal() && isValidId(actionId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(actionId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(actionId)
@@ -1366,7 +1383,7 @@ service cloud.firestore {
 
     // Rules for European Commission EU Login (ECAS) Profiles
     match /euLoginProfiles/{profileId} {
-      allow get: if isSovereignPrincipal() && isValidId(profileId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(profileId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(profileId)
@@ -1386,7 +1403,7 @@ service cloud.firestore {
 
     // Rules for Immutable EU Login (ECAS) Gemini 4 Hydrogen Collaboration Snapshots
     match /euLoginCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1398,7 +1415,7 @@ service cloud.firestore {
 
     // Rules for Immutable OpenAPI Specification v3.2.1 Snapshots
     match /oasSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1410,7 +1427,7 @@ service cloud.firestore {
 
     // Rules for Immutable OpenAPI Specification v3.2.1 Gemini 4 Hydrogen Collaboration Records
     match /oasCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1422,7 +1439,7 @@ service cloud.firestore {
 
     // Rules for Immutable Live Admin Dashboard Snapshots
     match /sithLoveSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1434,7 +1451,7 @@ service cloud.firestore {
 
     // Rules for Immutable Live Admin Dashboard Gemini 4 Hydrogen Collaboration Records
     match /sithLoveCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1446,7 +1463,7 @@ service cloud.firestore {
 
     // Rules for Immutable Google Cloud HPC for Quantitative Research Snapshots
     match /hpcQuantSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1458,7 +1475,7 @@ service cloud.firestore {
 
     // Rules for Immutable Google Cloud HPC for Quantitative Research Gemini 4 Collaboration Records
     match /hpcQuantCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1470,7 +1487,7 @@ service cloud.firestore {
 
     // Rules for Immutable OpenID Connect Core 1.0 Snapshots
     match /oidcCoreSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1482,7 +1499,7 @@ service cloud.firestore {
 
     // Rules for Immutable OpenID Connect Core 1.0 Gemini 4 Collaboration Records
     match /oidcCoreCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1494,7 +1511,7 @@ service cloud.firestore {
 
     // Rules for Immutable Cloud Run MCP Server Proxy Snapshots
     match /cloudRunMcpSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1506,7 +1523,7 @@ service cloud.firestore {
 
     // Rules for Immutable Cloud Run MCP Server Proxy Gemini 4 Collaboration Records
     match /cloudRunMcpCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1518,7 +1535,7 @@ service cloud.firestore {
 
     // Rules for Immutable DoNotSabotage Calibration Snapshots
     match /doNotSabotageSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1530,7 +1547,7 @@ service cloud.firestore {
 
     // Rules for Immutable DoNotSabotage Gemini 4 Calibration Review Records
     match /doNotSabotageCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1542,7 +1559,7 @@ service cloud.firestore {
 
     // Rules for Immutable Cloudflare Code Mode MCP Snapshots
     match /cloudflareMcpSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1554,7 +1571,7 @@ service cloud.firestore {
 
     // Rules for Immutable Cloudflare Code Mode MCP Gemini 4 Collaborations
     match /cloudflareMcpCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1566,7 +1583,7 @@ service cloud.firestore {
 
     // Rules for Immutable Android CLI Snapshots
     match /androidCliSnapshots/{snapshotId} {
-      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(snapshotId)
@@ -1578,7 +1595,7 @@ service cloud.firestore {
 
     // Rules for Immutable Android CLI Gemini 4 Collaborations
     match /androidCliCollaborations/{collabId} {
-      allow get: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
       allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
       allow create: if isSovereignPrincipal()
         && isValidId(collabId)
@@ -1586,6 +1603,18 @@ service cloud.firestore {
         && incoming().collabId == collabId;
       allow update: if false; // Point-in-time Android CLI collaboration syntheses are immutable
       allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Google Picker Drive Selections
+    match /googlePickerSelections/{selectionId} {
+      allow get: if isSovereignPrincipal() && isValidId(selectionId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(selectionId)
+        && isValidGooglePickerSelection(incoming())
+        && incoming().selectionId == selectionId;
+      allow update: if false; // Point-in-time Drive picker references are immutable; delete and re-pick instead
+      allow delete: if isSovereignPrincipal() && isValidId(selectionId) && existing().enforcedBy == 'neilbalog07@gmail.com';
     }
   }
 }

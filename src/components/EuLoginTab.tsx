@@ -25,7 +25,8 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, db, handleFirestoreError, isAuthorizedPrincipalUser, OperationType } from '../lib/firebase';
 import type {
   EuLoginCollabFocus,
   EuLoginCollaborationRecord,
@@ -93,7 +94,7 @@ export const EuLoginTab: React.FC = () => {
   const [latestCollab, setLatestCollab] = useState<EuLoginCollaborationRecord | null>(null);
 
   const persistProfileToFirestore = async (nextState: EuLoginStateResponse) => {
-    if (!auth.currentUser) return;
+    if (!isAuthorizedPrincipalUser(auth.currentUser)) return;
     const p = nextState.profile;
     const docPayload: FirestoreEuLoginProfileDoc = {
       profileId: p.profileId,
@@ -121,7 +122,7 @@ export const EuLoginTab: React.FC = () => {
   };
 
   const persistCollabToFirestore = async (record: EuLoginCollaborationRecord) => {
-    if (!auth.currentUser) return;
+    if (!isAuthorizedPrincipalUser(auth.currentUser)) return;
     try {
       await setDoc(doc(db, 'euLoginCollaborations', record.collabId), {
         collabId: record.collabId,
@@ -169,41 +170,60 @@ export const EuLoginTab: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!auth.currentUser) return;
+    let unsubProfile: (() => void) | null = null;
+    let unsubCollabs: (() => void) | null = null;
 
-    const unsubProfile = onSnapshot(
-      doc(db, 'euLoginProfiles', 'eu-login-ecas-neoxz'),
-      (snap) => {
-        if (snap.exists()) {
-          setFirestoreProfile(snap.data() as FirestoreEuLoginProfileDoc);
+    const detachListeners = () => {
+      if (unsubProfile) {
+        unsubProfile();
+        unsubProfile = null;
+      }
+      if (unsubCollabs) {
+        unsubCollabs();
+        unsubCollabs = null;
+      }
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      detachListeners();
+      if (!isAuthorizedPrincipalUser(firebaseUser)) {
+        setFirestoreProfile(null);
+        setFirestoreCollaborations([]);
+        return;
+      }
+
+      unsubProfile = onSnapshot(
+        doc(db, 'euLoginProfiles', 'eu-login-ecas-neoxz'),
+        (snap) => {
+          setFirestoreProfile(snap.exists() ? (snap.data() as FirestoreEuLoginProfileDoc) : null);
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.GET, 'euLoginProfiles/eu-login-ecas-neoxz');
         }
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.GET, 'euLoginProfiles/eu-login-ecas-neoxz');
-      }
-    );
+      );
 
-    const collabQ = query(
-      collection(db, 'euLoginCollaborations'),
-      where('enforcedBy', '==', 'neilbalog07@gmail.com'),
-      orderBy('createdAt', 'desc'),
-      limit(10)
-    );
-    const unsubCollabs = onSnapshot(
-      collabQ,
-      (snap) => {
-        const list: EuLoginCollaborationRecord[] = [];
-        snap.forEach((d) => list.push(d.data() as EuLoginCollaborationRecord));
-        setFirestoreCollaborations(list);
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'euLoginCollaborations');
-      }
-    );
+      const collabQ = query(
+        collection(db, 'euLoginCollaborations'),
+        where('enforcedBy', '==', 'neilbalog07@gmail.com'),
+        orderBy('createdAt', 'desc'),
+        limit(10)
+      );
+      unsubCollabs = onSnapshot(
+        collabQ,
+        (snap) => {
+          const list: EuLoginCollaborationRecord[] = [];
+          snap.forEach((d) => list.push(d.data() as EuLoginCollaborationRecord));
+          setFirestoreCollaborations(list);
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, 'euLoginCollaborations');
+        }
+      );
+    });
 
     return () => {
-      unsubProfile();
-      unsubCollabs();
+      unsubAuth();
+      detachListeners();
     };
   }, []);
 

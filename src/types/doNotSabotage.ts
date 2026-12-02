@@ -75,12 +75,23 @@ export interface DoNotSabotageCollaborationRecord {
   createdAt: string;
 }
 
+export interface DoNotSabotageRecalibrationVerificationReport {
+  collabId: string;
+  firestoreDatabaseId: string;
+  firebaseProjectAlias: string;
+  hostingPublicDir: string;
+  deployBuildHookPresent: boolean;
+  distBundleFilesCount: number;
+  verifiedAt: string;
+}
+
 export interface DoNotSabotageStateResponse {
   spec: DoNotSabotageSkillSpec;
   policy: DoNotSabotagePolicyConfig;
   checks: DoNotSabotageSubsystemCheck[];
   lastInspection: DoNotSabotagePromptInspectionResult | null;
   collaborations: DoNotSabotageCollaborationRecord[];
+  lastRecalibrationVerification?: DoNotSabotageRecalibrationVerificationReport | null;
   metrics: {
     calibrationScorePct: number;
     calibratedChecksCount: number;

@@ -629,7 +629,8 @@ export default function MintlifyTab({ token }: MintlifyTabProps) {
               </pre>
 
               <div className="text-[11px] text-gray-400 space-y-1">
-                <div>• Endpoint: <code className="text-white">https://api.neoxz.com/v1/resources</code></div>
+                <div>• Primary Endpoint: <code className="text-white">https://api.neoxz.com/v1/resources</code> <span className="text-amber-400">(neoxz.com Going Live)</span></div>
+                <div>• Cloudflare Alternate: <a href="https://neoxz-engineering-inc.pages.dev/" target="_blank" rel="noreferrer" className="text-orange-300 hover:underline font-mono">https://neoxz-engineering-inc.pages.dev/</a></div>
                 <div>• Auth: Bearer token generated from NeoXZ Dashboard</div>
               </div>
             </div>

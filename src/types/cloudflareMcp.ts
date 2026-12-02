@@ -101,6 +101,69 @@ export interface CloudflareMcpCollaborationRecord {
   createdAt: string;
 }
 
+export type CloudflareDomainRole =
+  | 'PRIMARY_GOING_LIVE'
+  | 'CLOUDFLARE_ALTERNATE_ACTIVE'
+  | 'CONNECTED_SITE';
+
+export type CloudflareDomainProbeStatus =
+  | 'ONLINE_CLOUDFLARE_EDGE'
+  | 'GOING_LIVE_DNS_ACTIVE'
+  | 'PROBE_FAILED';
+
+export interface CloudflareIngestedDomainRecord {
+  domainId: string;
+  hostname: string;
+  url: string;
+  alternateForDomain: string;
+  provider: string;
+  role: CloudflareDomainRole;
+  httpStatus: number | null;
+  serverHeader: string | null;
+  cfRay: string | null;
+  pageTitle: string | null;
+  dnsARecords: string[];
+  dnsCnameRecords: string[];
+  tlsActive: boolean;
+  latencyMs: number;
+  status: CloudflareDomainProbeStatus;
+  cloudflareZonesApiMatched: boolean;
+  ingestedAt: string;
+  sovereignChecksum: string;
+}
+
+export interface NeoxzSitePropagationTarget {
+  siteId: string;
+  siteName: string;
+  primaryUrl: string;
+  alternateUrl: string;
+  category:
+    | 'Core Domain'
+    | 'Cloud Hosting'
+    | 'Documentation'
+    | 'Developer & API'
+    | 'Security & Operations';
+  tabId: string;
+  propagationStatus: 'PROPAGATED' | 'PENDING';
+  primaryStatus: 'GOING_LIVE' | 'ONLINE';
+  alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE';
+  propagatedAt: string;
+  attestationHash: string;
+}
+
+export interface CloudflareDomainMeshState {
+  primaryDomain: string;
+  primaryState: 'GOING_LIVE';
+  alternateDomain: string;
+  alternateHost: string;
+  ingestedDomains: CloudflareIngestedDomainRecord[];
+  propagatedSites: NeoxzSitePropagationTarget[];
+  propagatedCount: number;
+  totalSitesCount: number;
+  lastPropagatedAt: string;
+  sovereignChecksum: string;
+}
+
 export interface CloudflareMcpStateResponse {
   tools: CloudflareMcpToolDefinition[];
   sourceMode: 'LIVE_SCHEMA_REACHABLE' | 'CANONICAL_INLINE_CACHE';
@@ -113,6 +176,7 @@ export interface CloudflareMcpStateResponse {
   lastSearch: CloudflareSearchRunResult | null;
   lastExecute: CloudflareExecuteRunResult | null;
   collaborations: CloudflareMcpCollaborationRecord[];
+  domainMesh: CloudflareDomainMeshState;
   metrics: {
     toolCount: number;
     indexedEndpointsCount: number;
@@ -121,3 +185,4 @@ export interface CloudflareMcpStateResponse {
     liveTokenConfigured: boolean;
   };
 }
+

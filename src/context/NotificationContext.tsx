@@ -11,7 +11,6 @@ import {
   collection,
   doc,
   getDoc,
-  getDocFromServer,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -207,24 +206,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       ? firebaseUser.uid
       : 'sovereign-guest';
 
-  // Detect current browser push permission & run Firestore connection check on boot
+  // Detect current browser push permission on boot
   useEffect(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       setPermissionStatus(Notification.permission as PushPermissionStatus);
     } else {
       setPermissionStatus('unsupported');
     }
-
-    async function testConnection() {
-      try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('the client is offline')) {
-          console.warn('Firestore offline check notice: check Firebase configuration.');
-        }
-      }
-    }
-    testConnection();
   }, []);
 
   // Track real Firebase auth transitions
