@@ -107,14 +107,14 @@ function base64UrlDecode(input: string): Buffer {
 export interface SovereignTokenPayload {
   sub: string;
   principal: string;
-  method: "firebase_rs256_id_token" | "sovereign_node_challenge";
+  method: "firebase_rs256_id_token";
   iat: number;
   exp: number;
   jti: string;
 }
 
 export function signSovereignToken(
-  method: "firebase_rs256_id_token" | "sovereign_node_challenge"
+  method: "firebase_rs256_id_token"
 ): { token: string; expiresAt: number } {
   const iat = Date.now();
   const exp = iat + SESSION_TTL_MS;
@@ -159,7 +159,11 @@ export function verifySovereignToken(token: string): SovereignTokenPayload | nul
     const payload = JSON.parse(base64UrlDecode(encodedPayload).toString("utf8")) as SovereignTokenPayload;
     if (
       payload.sub?.toLowerCase() !== AUTHORIZED_SOVEREIGN_PRINCIPAL.email ||
+      payload.principal !== AUTHORIZED_SOVEREIGN_PRINCIPAL.displayName ||
+      payload.method !== "firebase_rs256_id_token" ||
       typeof payload.exp !== "number" ||
+      typeof payload.iat !== "number" ||
+      payload.iat > Date.now() + 60_000 ||
       Date.now() >= payload.exp
     ) {
       return null;
@@ -233,6 +237,12 @@ export async function verifyFirebaseIdTokenClaims(idToken: string): Promise<{
   }
   if (typeof payload.exp !== "number" || payload.exp <= nowSec) {
     throw new Error("Firebase ID token has expired");
+  }
+  if (typeof payload.iat !== "number" || payload.iat > nowSec + 60 || nowSec - payload.iat > 3600) {
+    throw new Error("Firebase ID token issued-at time is invalid or too old");
+  }
+  if (typeof payload.auth_time !== "number" || payload.auth_time > nowSec + 60 || payload.auth_time > payload.iat) {
+    throw new Error("Firebase ID token authentication time is invalid");
   }
   if (!payload.sub || typeof payload.sub !== "string") {
     throw new Error("Missing subject in Firebase ID token");
@@ -525,7 +535,6 @@ function decodeSafe(val: string): string {
 
 const PUBLIC_BOOTSTRAP_PATHS = new Set([
   "/api/health",
-  "/api/auth/challenge",
   "/api/auth/sovereign-session",
 ]);
 
@@ -601,222 +610,40 @@ export function buildSovereignSystemInstruction(baseInstruction?: string): strin
 
 // Register Sovereign Auth, Status, and Live Penetration Self-Test routes
 export function registerSovereignSecurityRoutes(app: Express) {
-  app.get("/api/auth/challenge", (_req, res) => {
-    const challenge = issueAuthChallenge();
-    res.json({
-      ...challenge,
-      principalLock: AUTHORIZED_SOVEREIGN_PRINCIPAL.displayName,
-      requiredEmail: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
-    });
-  });
-
+  // Privileged sessions require cryptographic Firebase ID-token verification.
+  // A public nonce is not an identity credential and cannot mint a session.
   app.post("/api/auth/sovereign-session", async (req, res) => {
-    const { idToken, challengeId, nonce, principalEmail, accessKey } = req.body || {};
+    const { idToken } = req.body || {};
     const sourceIp = getClientIp(req);
-
-    // Path 1: Cryptographic Firebase RS256 ID Token Verification (Primary)
-    if (idToken && typeof idToken === "string") {
-      try {
-        const claims = await verifyFirebaseIdTokenClaims(idToken);
-        if (
-          claims.email !== AUTHORIZED_SOVEREIGN_PRINCIPAL.email ||
-          !claims.emailVerified
-        ) {
-          blockedUnauthorizedCount++;
-          recordAudit({
-            category: "PRINCIPAL_MISMATCH",
-            severity: "critical",
-            route: req.path,
-            method: req.method,
-            sourceIp,
-            detail: `Rejected unauthorized Google identity: ${claims.email || "unknown"} (verified=${claims.emailVerified}).`,
-          });
-          return res.status(403).json({
-            error: "NEOXZ_UNAUTHORIZED_PRINCIPAL",
-            message: `Access denied for ${claims.email || "unknown"}. Only ${AUTHORIZED_SOVEREIGN_PRINCIPAL.displayName} (${AUTHORIZED_SOVEREIGN_PRINCIPAL.email}) is authorized.`,
-          });
-        }
-
-        const minted = signSovereignToken("firebase_rs256_id_token");
-        verifiedSessionCount++;
-        recordAudit({
-          category: "AUTH_VERIFIED",
-          severity: "info",
-          route: req.path,
-          method: req.method,
-          sourceIp,
-          detail: `Verified Firebase RS256 principal session for ${claims.email} (uid=${claims.uid}).`,
-        });
-
-        return res.json({
-          authenticated: true,
-          sessionToken: minted.token,
-          expiresAt: minted.expiresAt,
-          verificationMethod: "firebase_rs256_id_token",
-          principal: AUTHORIZED_SOVEREIGN_PRINCIPAL,
-        });
-      } catch (err: any) {
+    if (!idToken || typeof idToken !== "string") {
+      blockedUnauthorizedCount++;
+      recordAudit({ category: "UNAUTHORIZED_ACCESS", severity: "critical", route: req.path,
+        method: req.method, sourceIp, detail: "Rejected session request without a Firebase ID token." });
+      return res.status(401).json({ error: "NEOXZ_FIREBASE_AUTH_REQUIRED",
+        message: "Sign in with the authorized Google account before requesting a NEOXZ session." });
+    }
+    try {
+      const claims = await verifyFirebaseIdTokenClaims(idToken);
+      if (claims.email !== AUTHORIZED_SOVEREIGN_PRINCIPAL.email || !claims.emailVerified || !claims.uid) {
         blockedUnauthorizedCount++;
-        recordAudit({
-          category: "UNAUTHORIZED_ACCESS",
-          severity: "critical",
-          route: req.path,
-          method: req.method,
-          sourceIp,
-          detail: `Firebase ID token verification failed: ${err?.message || "Invalid JWT"}`,
-        });
-        return res.status(401).json({
-          error: "NEOXZ_INVALID_FIREBASE_TOKEN",
-          message: err?.message || "Invalid Firebase authentication token.",
-        });
+        recordAudit({ category: "PRINCIPAL_MISMATCH", severity: "critical", route: req.path,
+          method: req.method, sourceIp, detail: "Rejected Firebase identity that did not match the verified authorized principal." });
+        return res.status(403).json({ error: "NEOXZ_UNAUTHORIZED_PRINCIPAL",
+          message: "A verified authorized Google identity is required." });
       }
-    }
-
-    // Path 2: Same-Origin Sovereign Node Challenge Handshake (for iframe preview popup blocks)
-    const normalizedEmail = String(principalEmail || "").trim().toLowerCase();
-    if (normalizedEmail !== AUTHORIZED_SOVEREIGN_PRINCIPAL.email) {
+      const minted = signSovereignToken("firebase_rs256_id_token");
+      verifiedSessionCount++;
+      recordAudit({ category: "AUTH_VERIFIED", severity: "info", route: req.path,
+        method: req.method, sourceIp, detail: "Issued backend session after Firebase ID-token verification." });
+      return res.json({ authenticated: true, sessionToken: minted.token, expiresAt: minted.expiresAt,
+        verificationMethod: "firebase_rs256_id_token", principal: AUTHORIZED_SOVEREIGN_PRINCIPAL });
+    } catch {
       blockedUnauthorizedCount++;
-      recordAudit({
-        category: "PRINCIPAL_MISMATCH",
-        severity: "critical",
-        route: req.path,
-        method: req.method,
-        sourceIp,
-        detail: `Rejected Sovereign Node handshake for non-authorized email: ${normalizedEmail || "empty"}.`,
-      });
-      return res.status(403).json({
-        error: "NEOXZ_UNAUTHORIZED_PRINCIPAL",
-        message: `Access restricted exclusively to ${AUTHORIZED_SOVEREIGN_PRINCIPAL.displayName}.`,
-      });
+      recordAudit({ category: "UNAUTHORIZED_ACCESS", severity: "critical", route: req.path,
+        method: req.method, sourceIp, detail: "Firebase ID-token verification failed." });
+      return res.status(401).json({ error: "NEOXZ_INVALID_FIREBASE_TOKEN",
+        message: "Firebase authentication token is invalid or expired." });
     }
-
-    // Reject cross-site requests from initiating a Sovereign challenge session
-    const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
-    const originHeader = String(req.headers["origin"] || "");
-    const hostHeader = String(req.headers["host"] || "");
-    if (secFetchSite === "cross-site") {
-      blockedUnauthorizedCount++;
-      recordAudit({
-        category: "UNAUTHORIZED_ACCESS",
-        severity: "critical",
-        route: req.path,
-        method: req.method,
-        sourceIp,
-        detail: "Blocked cross-site Sovereign Node challenge request.",
-      });
-      return res.status(403).json({
-        error: "NEOXZ_CROSS_SITE_BLOCKED",
-        message: "Sovereign Node handshake must originate from the NEOXZ Core origin.",
-      });
-    }
-    if (originHeader && hostHeader) {
-      try {
-        const originHost = new URL(originHeader).host;
-        if (originHost !== hostHeader) {
-          blockedUnauthorizedCount++;
-          recordAudit({
-            category: "UNAUTHORIZED_ACCESS",
-            severity: "critical",
-            route: req.path,
-            method: req.method,
-            sourceIp,
-            detail: `Origin host mismatch (${originHost} !== ${hostHeader}).`,
-          });
-          return res.status(403).json({
-            error: "NEOXZ_ORIGIN_MISMATCH",
-            message: "Origin header mismatch detected.",
-          });
-        }
-      } catch {
-        return res.status(400).json({ error: "NEOXZ_INVALID_ORIGIN", message: "Invalid Origin header." });
-      }
-    }
-
-    // Optional sovereign passphrase guard if configured in server environment
-    if (process.env.NEOXZ_SOVEREIGN_ACCESS_KEY) {
-      const providedKey = Buffer.from(String(accessKey || ""));
-      const expectedKey = Buffer.from(process.env.NEOXZ_SOVEREIGN_ACCESS_KEY);
-      if (providedKey.length !== expectedKey.length || !crypto.timingSafeEqual(providedKey, expectedKey)) {
-        blockedUnauthorizedCount++;
-        recordAudit({
-          category: "UNAUTHORIZED_ACCESS",
-          severity: "critical",
-          route: req.path,
-          method: req.method,
-          sourceIp,
-          detail: "Rejected Sovereign Node challenge with invalid access key.",
-        });
-        return res.status(403).json({
-          error: "NEOXZ_INVALID_ACCESS_KEY",
-          message: "Invalid Sovereign Access Key.",
-        });
-      }
-    }
-
-    if (!challengeId || !nonce || typeof challengeId !== "string" || typeof nonce !== "string") {
-      return res.status(400).json({
-        error: "NEOXZ_CHALLENGE_REQUIRED",
-        message: "Valid single-use authentication challenge is required.",
-      });
-    }
-
-    const record = pendingChallenges.get(challengeId);
-    if (!record || record.used || Date.now() >= record.expiresAt) {
-      blockedUnauthorizedCount++;
-      recordAudit({
-        category: "UNAUTHORIZED_ACCESS",
-        severity: "warning",
-        route: req.path,
-        method: req.method,
-        sourceIp,
-        detail: "Rejected expired, missing, or replayed auth challenge nonce.",
-      });
-      return res.status(401).json({
-        error: "NEOXZ_CHALLENGE_EXPIRED",
-        message: "Authentication challenge expired or already consumed. Please retry.",
-      });
-    }
-
-    const nonceProvided = Buffer.from(nonce);
-    const nonceExpected = Buffer.from(record.nonce);
-    if (nonceProvided.length !== nonceExpected.length || !crypto.timingSafeEqual(nonceProvided, nonceExpected)) {
-      blockedUnauthorizedCount++;
-      recordAudit({
-        category: "UNAUTHORIZED_ACCESS",
-        severity: "critical",
-        route: req.path,
-        method: req.method,
-        sourceIp,
-        detail: "Rejected mismatched auth challenge nonce.",
-      });
-      return res.status(401).json({
-        error: "NEOXZ_CHALLENGE_MISMATCH",
-        message: "Challenge verification failed.",
-      });
-    }
-
-    // Consume single-use challenge immediately
-    record.used = true;
-    pendingChallenges.delete(challengeId);
-
-    const minted = signSovereignToken("sovereign_node_challenge");
-    verifiedSessionCount++;
-    recordAudit({
-      category: "AUTH_VERIFIED",
-      severity: "info",
-      route: req.path,
-      method: req.method,
-      sourceIp,
-      detail: `Verified Same-Origin Sovereign Node session for ${AUTHORIZED_SOVEREIGN_PRINCIPAL.displayName}.`,
-    });
-
-    return res.json({
-      authenticated: true,
-      sessionToken: minted.token,
-      expiresAt: minted.expiresAt,
-      verificationMethod: "sovereign_node_challenge",
-      principal: AUTHORIZED_SOVEREIGN_PRINCIPAL,
-    });
   });
 
   app.get("/api/security/status", (req, res) => {

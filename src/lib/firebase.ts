@@ -69,10 +69,7 @@ const SOVEREIGN_SESSION_KEY = 'neoxz_sovereign_session';
 const TOKEN_TTL_MS = 50 * 60 * 1000; // 50 minutes conservative lifetime for Google OAuth access tokens
 
 export const isAuthorizedPrincipalUser = (user: User | null | undefined): boolean => {
-  if (!user) return false;
-  if (user.uid === 'sovereign-node-neilbalog07' && user.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL) {
-    return true;
-  }
+  if (!user || user.uid === 'sovereign-node-neilbalog07') return false;
   return (
     user.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL &&
     user.emailVerified === true
@@ -161,37 +158,10 @@ export const clearWorkspaceAccessToken = (): void => {
 
 // Strip any legacy accessToken persisted in browser storage from previous versions
 const readSovereignProfile = (): User | null => {
-  try {
-    const raw = localStorage.getItem(SOVEREIGN_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-
-    // Migrate/purge any stale or synthetic accessToken from storage immediately
-    if (parsed && typeof parsed === 'object' && 'accessToken' in parsed) {
-      if (parsed.mode === 'sovereign' || parsed.user?.uid === SOVEREIGN_ADMIN_USER.uid) {
-        localStorage.setItem(SOVEREIGN_SESSION_KEY, JSON.stringify({
-          mode: 'sovereign',
-          user: parsed.user || SOVEREIGN_ADMIN_USER,
-        }));
-      } else {
-        localStorage.removeItem(SOVEREIGN_SESSION_KEY);
-        return null;
-      }
-    }
-
-    if (
-      parsed?.mode === 'sovereign' &&
-      parsed?.user?.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL
-    ) {
-      return parsed.user as User;
-    }
-    localStorage.removeItem(SOVEREIGN_SESSION_KEY);
-  } catch (_) {
-    try {
-      localStorage.removeItem(SOVEREIGN_SESSION_KEY);
-    } catch (_) {}
-  }
+  // Legacy synthetic admin profiles are not authentication credentials.
+  try { localStorage.removeItem(SOVEREIGN_SESSION_KEY); } catch (_) {}
   return null;
+
 };
 
 // Initialize Auth listener using in-memory caching for OAuth tokens and backend HMAC verification
@@ -273,20 +243,12 @@ export const initAuth = (
 
 // Explicit Sovereign Admin Node access (verified against backend challenge without fake OAuth tokens)
 export const signInAsSovereignAdmin = async (
-  accessKey?: string
+  _accessKey?: string
 ): Promise<{ user: User; accessToken: null }> => {
   clearWorkspaceAccessToken();
-  const backendToken = await establishSovereignBackendSession(null, accessKey);
-  if (!backendToken) {
-    throw new Error(`Sovereign Node verification rejected. Restricted exclusively to ${AUTHORIZED_PRINCIPAL_NAME}.`);
-  }
-  try {
-    localStorage.setItem(SOVEREIGN_SESSION_KEY, JSON.stringify({
-      mode: 'sovereign',
-      user: SOVEREIGN_ADMIN_USER,
-    }));
-  } catch (_) {}
-  return { user: SOVEREIGN_ADMIN_USER, accessToken: null };
+  clearSovereignBackendSession();
+  throw new Error('Passwordless Sovereign Node access has been disabled. Sign in through verified Google/Firebase authentication.');
+
 };
 
 // Login via Google Pop-up strictly locked to Neil Rubio Balog (neilbalog07@gmail.com)

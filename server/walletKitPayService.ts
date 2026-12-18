@@ -21,7 +21,7 @@ import type {
 
 const SOVEREIGN_PRINCIPAL_EMAIL = 'neilbalog07@gmail.com';
 const WALLETKIT_KOTLIN_VERSION = '1.4.2';
-const WALLETCONNECT_PROJECT_ID = 'neoxz-dss-reown-v1';
+const WALLETCONNECT_PROJECT_ID = ''; // Configure only after a real WalletConnect project is provisioned.
 
 export type PaymentErrorCode =
   | 'InvalidPaymentLink'
@@ -62,88 +62,33 @@ function buildCaip10Accounts(address: string): string[] {
 }
 
 // Validated 40-hex CAIP-10 sovereign treasury accounts
-export const VALIDATED_SOVEREIGN_ACCOUNTS: string[] = buildCaip10Accounts(
-  '0x81663091965aB42C1F094E18d3790B1C7f420001'
-);
+export const VALIDATED_SOVEREIGN_ACCOUNTS: string[] = [];
 
 const nowIsoInit = new Date().toISOString();
 
-const TREASURY_VAULTS: TreasuryFundVault[] = [
-  {
-    vaultId: 'neoxz-founder-coalloc',
-    label: 'NEOXZ × Founder Joint Co-Allocation Pool',
-    ownerEntity: 'NEOXZ Engineering Inc. + Neil Rubio Balog (NE.B.RU.)',
-    linkedRail: 'Joint WalletKit.Pay Co-Allocation (Base / Arbitrum / Polygon)',
-    walletAddress: '0x81663091965aB42C1F094E18d3790B1C7f420001',
-    caip10Accounts: buildCaip10Accounts('0x81663091965aB42C1F094E18d3790B1C7f420001'),
-    availableUsdc: 60000,
-    settledUsdc: 120,
-    defaultNeoxzSplitPct: 50,
-    defaultFounderSplitPct: 50,
-    lastUpdatedAt: nowIsoInit,
-  },
-  {
-    vaultId: 'neoxz-corp-treasury',
-    label: 'NEOXZ Corporate Operating Treasury',
-    ownerEntity: 'NEOXZ Engineering Inc.',
-    linkedRail: 'Maya PBM (e88753cb...) & HitPay QR (neoxz-engineering-inc)',
-    walletAddress: '0x9E0x2C0991965aB42C1F094E18d3790B1C7f42C029'.replace('x2', 'a2'),
-    caip10Accounts: buildCaip10Accounts('0x9E0a2C0991965aB42C1F094E18d3790B1C7f42C029'),
-    availableUsdc: 125000,
-    settledUsdc: 0,
-    defaultNeoxzSplitPct: 100,
-    defaultFounderSplitPct: 0,
-    lastUpdatedAt: nowIsoInit,
-  },
-  {
-    vaultId: 'founder-reserve-nebru',
-    label: 'Founder Sovereign Reserve (NE.B.RU.)',
-    ownerEntity: 'Neil Rubio Balog — Founder & Sovereign Principal',
-    linkedRail: 'Wise Corporate Treasury Group (73418856) Crypto Bridge',
-    walletAddress: '0x81663091965aB42C1F094E18d3790B1C7f420001',
-    caip10Accounts: buildCaip10Accounts('0x81663091965aB42C1F094E18d3790B1C7f420001'),
-    availableUsdc: 85000,
-    settledUsdc: 0,
-    defaultNeoxzSplitPct: 0,
-    defaultFounderSplitPct: 100,
-    lastUpdatedAt: nowIsoInit,
-  },
-  {
-    vaultId: 'neoxz-rnd-compute',
-    label: 'NEOXZ AI & Compute Liquidity Vault',
-    ownerEntity: 'NEOXZ R&D · Autonomous Cloud & Quantum Mesh',
-    linkedRail: 'Cloud Run / Gemini 4 Hydrogen / MCP Toolbox Settlement Rail',
-    walletAddress: '0x710C991965aB42C1F094E18d3790B1C7f42D108A',
-    caip10Accounts: buildCaip10Accounts('0x710C991965aB42C1F094E18d3790B1C7f42D108A'),
-    availableUsdc: 40000,
-    settledUsdc: 0,
-    defaultNeoxzSplitPct: 75,
-    defaultFounderSplitPct: 25,
-    lastUpdatedAt: nowIsoInit,
-  },
-];
+const TREASURY_VAULTS: TreasuryFundVault[] = [];
 
 export const SAMPLE_PAYMENT_LINKS: SamplePaymentLinkPreset[] = [
   {
     id: 'pay-neoxz-cloud',
-    label: 'NEOXZ Cloud Settlement (250.00 USDC)',
+    label: 'DEMO ONLY — NEOXZ Cloud Settlement (250.00 USDC)',
     kind: 'payment_link',
     uri: 'https://pay.walletconnect.com/neoxz-cloud-0x81663091965?merchant=NEOXZ%20Engineering%20Inc.&amount=250.00&currency=USDC',
-    description: 'Standard Reown WalletConnect Pay universal payment link for infrastructure settlement.',
+    description: 'DEMO ONLY. Placeholder URI; not a verified merchant payment request or settlement rail.',
   },
   {
     id: 'pay-founder-coalloc',
-    label: 'NEOXZ × Founder Co-Allocation (500.00 USDC)',
+    label: 'DEMO ONLY — NEOXZ × Founder Co-Allocation (500.00 USDC)',
     kind: 'payment_link',
     uri: 'https://pay.walletconnect.com/neoxz-founder-coalloc-500?merchant=NEOXZ%20x%20Founder%20Treasury&amount=500.00&currency=USDC',
-    description: 'Joint NEOXZ Corporate + Founder Reserve stablecoin crypto settlement routed via WalletKit.Pay.',
+    description: 'DEMO ONLY. Placeholder URI; no treasury funds, wallet balances, or settlement are verified.',
   },
   {
     id: 'pay-hitpay-qr',
-    label: 'HitPay Sovereign Merchant (185.50 USDC)',
+    label: 'DEMO ONLY — HitPay Merchant (185.50 USDC)',
     kind: 'payment_link',
     uri: 'https://pay.walletconnect.com/hitpay-ph-neoxz-9941?merchant=HitPay%20Sovereign%20PH&amount=185.50&currency=USDC',
-    description: 'Cross-chain stablecoin checkout link bridged for Philippine merchant treasury settlement.',
+    description: 'DEMO ONLY. Placeholder URI; no HitPay merchant account or cross-chain settlement is verified.',
   },
   {
     id: 'wc-pairing-only',
@@ -167,41 +112,9 @@ interface PaymentSessionInternal {
 
 const activeSessions = new Map<string, PaymentSessionInternal>();
 
-const settlementTransactions: WalletPayTransactionRecord[] = [
-  {
-    paymentId: 'wcp_9a82f104c31e',
-    optionId: 'opt_base_usdc',
-    paymentLink: 'https://pay.walletconnect.com/neoxz-dss-node-alpha?merchant=NEOXZ%20Engineering%20Inc.&amount=120.00',
-    merchantName: 'NEOXZ Engineering Inc.',
-    account: 'eip155:8453:0x81663091965aB42C1F094E18d3790B1C7f420001',
-    chainId: 'eip155:8453',
-    amountFormatted: '120.00 USDC',
-    status: 'SUCCEEDED',
-    txHash: '0x4b92e1a0f83c716d9e54b12c882fa7d9043a6c11e872d0194b76e2c118f402ab',
-    sovereignChecksum: 'f82c1a904e7b5122d39c8810e42f1b7a9821c03d551e4890ab77cd2109fe3a11',
-    enforcedBy: SOVEREIGN_PRINCIPAL_EMAIL,
-    confirmedAt: new Date(Date.now() - 420000).toISOString(),
-  },
-];
+const settlementTransactions: WalletPayTransactionRecord[] = [];
 
-const founderAllocations: FounderFundAllocationRecord[] = [
-  {
-    allocId: 'alloc_9a82f104c31e',
-    paymentId: 'wcp_9a82f104c31e',
-    vaultId: 'neoxz-founder-coalloc',
-    vaultLabel: 'NEOXZ × Founder Joint Co-Allocation Pool',
-    paymentLink: 'https://pay.walletconnect.com/neoxz-dss-node-alpha?merchant=NEOXZ%20Engineering%20Inc.&amount=120.00',
-    merchantName: 'NEOXZ Engineering Inc.',
-    chainId: 'eip155:8453',
-    totalUsdc: 120,
-    neoxzShareUsdc: 60,
-    founderShareUsdc: 60,
-    txHash: '0x4b92e1a0f83c716d9e54b12c882fa7d9043a6c11e872d0194b76e2c118f402ab',
-    sovereignChecksum: 'f82c1a904e7b5122d39c8810e42f1b7a9821c03d551e4890ab77cd2109fe3a11',
-    enforcedBy: SOVEREIGN_PRINCIPAL_EMAIL,
-    settledAt: new Date(Date.now() - 420000).toISOString(),
-  },
-];
+const founderAllocations: FounderFundAllocationRecord[] = [];
 
 const walletCollaborations: WalletPayCollaborationRecord[] = [];
 
@@ -213,80 +126,7 @@ const CHAIN_NAME_BY_ID: Record<string, string> = {
   'eip155:1': 'Ethereum Mainnet',
 };
 
-const tokenizedAssets: TokenizedFundAsset[] = [
-  {
-    tokenId: 'tok_nxzf_co_base',
-    symbol: 'NXZF-CO',
-    name: 'NEOXZ × Founder Joint Co-Allocation Token',
-    sourceVaultId: 'neoxz-founder-coalloc',
-    sourceVaultLabel: 'NEOXZ × Founder Joint Co-Allocation Pool',
-    standard: 'ERC-20 / CAIP-19',
-    chainId: 'eip155:8453',
-    chainName: 'Base Mainnet',
-    contractAddress: '0x9E0F20265aB42C1F094E18d3790B1C7f4200C0A1',
-    caip19AssetId: 'eip155:8453/erc20:0x9E0F20265aB42C1F094E18d3790B1C7f4200C0A1',
-    decimals: 6,
-    mintedSupplyTokens: 25000,
-    ingestedWalletConnectBalance: 25000,
-    walletConnectProjectId: WALLETCONNECT_PROJECT_ID,
-    neoxzBackingPct: 50,
-    founderBackingPct: 50,
-    status: 'INGESTED_WALLETCONNECT',
-    txHash: '0x8c4e91f0a3b2716d9e54b12c882fa7d9043a6c11e872d0194b76e2c118f4910a',
-    sovereignChecksum: 'a71f3b904e7b5122d39c8810e42f1b7a9821c03d551e4890ab77cd2109fe8831',
-    enforcedBy: SOVEREIGN_PRINCIPAL_EMAIL,
-    mintedAt: new Date(Date.now() - 720000).toISOString(),
-    ingestedAt: new Date(Date.now() - 700000).toISOString(),
-  },
-  {
-    tokenId: 'tok_nxzusd_arb',
-    symbol: 'NXZUSD',
-    name: 'NEOXZ Corporate Treasury Settlement Token',
-    sourceVaultId: 'neoxz-corp-treasury',
-    sourceVaultLabel: 'NEOXZ Corporate Operating Treasury',
-    standard: 'ERC-20 / CAIP-19',
-    chainId: 'eip155:42161',
-    chainName: 'Arbitrum One',
-    contractAddress: '0x9E0C20265aB42C1F094E18d3790B1C7f4200C0B2',
-    caip19AssetId: 'eip155:42161/erc20:0x9E0C20265aB42C1F094E18d3790B1C7f4200C0B2',
-    decimals: 6,
-    mintedSupplyTokens: 40000,
-    ingestedWalletConnectBalance: 40000,
-    walletConnectProjectId: WALLETCONNECT_PROJECT_ID,
-    neoxzBackingPct: 100,
-    founderBackingPct: 0,
-    status: 'INGESTED_WALLETCONNECT',
-    txHash: '0x5a19d2b0c84f716d9e54b12c882fa7d9043a6c11e872d0194b76e2c118f407cd',
-    sovereignChecksum: 'b92d4c814e7b5122d39c8810e42f1b7a9821c03d551e4890ab77cd2109fe9912',
-    enforcedBy: SOVEREIGN_PRINCIPAL_EMAIL,
-    mintedAt: new Date(Date.now() - 600000).toISOString(),
-    ingestedAt: new Date(Date.now() - 590000).toISOString(),
-  },
-  {
-    tokenId: 'tok_nebrufnd_base',
-    symbol: 'NEBRUFND',
-    name: 'Founder Sovereign Reserve Token (NE.B.RU.)',
-    sourceVaultId: 'founder-reserve-nebru',
-    sourceVaultLabel: 'Founder Sovereign Reserve (NE.B.RU.)',
-    standard: 'ERC-20 / CAIP-19',
-    chainId: 'eip155:8453',
-    chainName: 'Base Mainnet',
-    contractAddress: '0x81663091965aB42C1F094E18d3790B1C7f42F003',
-    caip19AssetId: 'eip155:8453/erc20:0x81663091965aB42C1F094E18d3790B1C7f42F003',
-    decimals: 6,
-    mintedSupplyTokens: 30000,
-    ingestedWalletConnectBalance: 30000,
-    walletConnectProjectId: WALLETCONNECT_PROJECT_ID,
-    neoxzBackingPct: 0,
-    founderBackingPct: 100,
-    status: 'INGESTED_WALLETCONNECT',
-    txHash: '0x3d71e8c4f12a716d9e54b12c882fa7d9043a6c11e872d0194b76e2c118f455ef',
-    sovereignChecksum: 'c44e9f124e7b5122d39c8810e42f1b7a9821c03d551e4890ab77cd2109fe1104',
-    enforcedBy: SOVEREIGN_PRINCIPAL_EMAIL,
-    mintedAt: new Date(Date.now() - 500000).toISOString(),
-    ingestedAt: new Date(Date.now() - 490000).toISOString(),
-  },
-];
+const tokenizedAssets: TokenizedFundAsset[] = [];
 
 const CAIP10_REGEX = /^[a-z0-9-]+:[a-zA-Z0-9-]+:(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
 const HEX_SIG_REGEX = /^0x[a-fA-F0-9]{16,}$/;
@@ -695,6 +535,7 @@ export async function getPaymentOptions(
   accounts: string[],
   fundingContext?: { vaultId?: FundPoolSourceId; neoxzSplitPct?: number; tokenId?: string }
 ): Promise<PaymentOptionsResponse> {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
   if (!isPaymentLink(paymentLink)) {
     throw new WalletKitPaymentError(
       'InvalidPaymentLink',
@@ -851,6 +692,8 @@ export async function getPaymentOptions(
 export async function getRequiredPaymentActions(
   params: RequiredPaymentActionsParams
 ): Promise<RequiredAction[]> {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
+
   const session = activeSessions.get(String(params?.paymentId || ''));
   if (!session) {
     throw new WalletKitPaymentError(
@@ -883,6 +726,8 @@ export async function getRequiredPaymentActions(
 export async function confirmPayment(
   params: ConfirmPaymentParams
 ): Promise<ConfirmPaymentResponse> {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
+
   const paymentId = String(params?.paymentId || '');
   const optionId = String(params?.optionId || '');
   const rawList =
@@ -1071,6 +916,7 @@ export function transferBetweenVaults(
   toVaultId: FundPoolSourceId,
   amountUsdc: number
 ): { fromVault: TreasuryFundVault; toVault: TreasuryFundVault; transferredAt: string } {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
   if (!fromVaultId || !toVaultId || fromVaultId === toVaultId) {
     throw new WalletKitPaymentError(
       'InvalidRequest',
@@ -1106,6 +952,8 @@ export function transferBetweenVaults(
 }
 
 export function mintAndIngestTokenizedFund(params: MintTokenizedFundParams): TokenizedFundAsset {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
+
   const vault = getTreasuryVault(params.vaultId);
   if (!vault) {
     throw new WalletKitPaymentError('InvalidRequest', `Unknown vaultId "${params.vaultId}".`);
@@ -1210,6 +1058,8 @@ export function mintAndIngestTokenizedFund(params: MintTokenizedFundParams): Tok
 }
 
 export function ingestTokenizedAssetToWalletConnect(tokenId: string): TokenizedFundAsset {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
+
   const asset = getTokenizedAsset(tokenId);
   if (!asset) {
     throw new WalletKitPaymentError('PaymentNotFound', `Tokenized asset "${tokenId}" not found.`);

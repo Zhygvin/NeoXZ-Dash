@@ -120,70 +120,40 @@ export function installSovereignFetchInterceptor(): void {
  * When a Firebase ID token is supplied, the server verifies its RS256 Google signature and claims.
  */
 export async function establishSovereignBackendSession(
-  firebaseIdToken?: string | null,
-  accessKey?: string
+  firebaseIdToken?: string | null
 ): Promise<string | null> {
-  if (pendingEstablishPromise) {
-    return pendingEstablishPromise;
+  if (!firebaseIdToken || typeof firebaseIdToken !== 'string') {
+    clearSovereignBackendSession();
+    return null;
   }
-
+  if (pendingEstablishPromise) return pendingEstablishPromise;
   pendingEstablishPromise = (async () => {
     try {
-      let bodyPayload: Record<string, unknown>;
-
-      if (firebaseIdToken) {
-        bodyPayload = {
-          idToken: firebaseIdToken,
-          principalEmail: AUTHORIZED_PRINCIPAL_EMAIL,
-        };
-      } else {
-        const challengeRes = await originalFetch('/api/auth/challenge');
-        if (!challengeRes.ok) {
-          return null;
-        }
-        const challenge = await challengeRes.json();
-        bodyPayload = {
-          challengeId: challenge.challengeId,
-          nonce: challenge.nonce,
-          principalEmail: AUTHORIZED_PRINCIPAL_EMAIL,
-          ...(accessKey ? { accessKey } : {}),
-        };
-      }
-
       const res = await originalFetch('/api/auth/sovereign-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
+        body: JSON.stringify({ idToken: firebaseIdToken }),
       });
-
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || `Sovereign session rejected (${res.status})`);
       }
-
       const data = await res.json();
-      if (data?.sessionToken) {
-        inMemorySovereignSessionToken = data.sessionToken;
-        inMemorySessionExpiresAt = Number(data.expiresAt) || Date.now() + 3600_000;
-        inMemoryVerificationMethod = data.verificationMethod || 'verified';
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('neoxz:sovereign-session', {
-              detail: { active: true, expiresAt: inMemorySessionExpiresAt },
-            })
-          );
-        }
-        return inMemorySovereignSessionToken;
-      }
-      return null;
+      if (!data?.sessionToken) throw new Error('Backend did not return a verified session token.');
+      inMemorySovereignSessionToken = data.sessionToken;
+      inMemorySessionExpiresAt = Number(data.expiresAt) || Date.now() + 3600_000;
+      inMemoryVerificationMethod = data.verificationMethod || 'firebase_rs256_id_token';
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('neoxz:sovereign-session', {
+        detail: { active: true, expiresAt: inMemorySessionExpiresAt },
+      }));
+      return inMemorySovereignSessionToken;
     } catch (err: any) {
-      console.warn('Sovereign backend handshake notice:', err?.message || err);
+      console.warn('Sovereign backend authentication failed:', err?.message || err);
       clearSovereignBackendSession();
       throw err;
     } finally {
       pendingEstablishPromise = null;
     }
   })();
-
   return pendingEstablishPromise;
 }

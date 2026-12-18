@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { googleSignIn, signInAsSovereignAdmin } from '../lib/firebase';
-import { ShieldCheck, AlertTriangle, ExternalLink, RefreshCw, Globe, CheckCircle2, UserCheck } from 'lucide-react';
+import { googleSignIn } from '../lib/firebase';
+import { ShieldCheck, AlertTriangle, ExternalLink, RefreshCw, Globe, CheckCircle2 } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface AuthGateProps {
@@ -28,19 +28,6 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
     }
   };
 
-  const handleSovereignLogin = async () => {
-    setError(null);
-    setIsLoggingIn(true);
-    try {
-      const sovereign = await signInAsSovereignAdmin();
-      onAuthSuccess(sovereign.user, sovereign.accessToken);
-    } catch (err: any) {
-      console.warn('Sovereign access info:', err?.message || err);
-      setError('Unable to activate sovereign session.');
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
 
   const isNetworkError = error && (
     error.toLowerCase().includes('network-request-failed') ||
@@ -145,7 +132,7 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
                       <span>IFRAME / NETWORK RESTRICTION DETECTED</span>
                     </div>
                     <p className="text-gray-300 text-[11px] leading-relaxed font-sans">
-                      Browsers block third-party cookies and popup auth storage inside cross-origin iframe previews. Launch the application in a standalone browser tab or use direct Sovereign Node Access below.
+                      Browsers block third-party cookies and popup auth storage inside cross-origin iframe previews. Launch the application in a standalone browser tab, then use verified Google sign-in.
                     </p>
                     <div className="flex flex-wrap gap-2 pt-1">
                       <a
@@ -191,14 +178,7 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
                 )}
               </button>
 
-              <button
-                onClick={handleSovereignLogin}
-                disabled={isLoggingIn}
-                className="w-full h-12 bg-white/5 hover:bg-white/10 border border-white/20 hover:border-emerald-400 text-gray-300 hover:text-white font-mono text-[11px] uppercase tracking-wider flex items-center justify-center gap-2.5 transition-all cursor-pointer disabled:opacity-50"
-              >
-                <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Sovereign Node Access (neilbalog07@gmail.com)</span>
-              </button>
+
             </div>
 
             <div className="mt-6 font-mono text-[10px] text-gray-400 flex items-center justify-between">
