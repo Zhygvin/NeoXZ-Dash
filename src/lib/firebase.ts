@@ -69,7 +69,7 @@ const SOVEREIGN_SESSION_KEY = 'neoxz_sovereign_session';
 const TOKEN_TTL_MS = 50 * 60 * 1000; // 50 minutes conservative lifetime for Google OAuth access tokens
 
 export const isAuthorizedPrincipalUser = (user: User | null | undefined): boolean => {
-  if (!user) return false;
+  if (!user || user.uid === 'sovereign-node-neilbalog07') return false;
   return (
     user.email?.toLowerCase() === AUTHORIZED_PRINCIPAL_EMAIL &&
     user.emailVerified === true
