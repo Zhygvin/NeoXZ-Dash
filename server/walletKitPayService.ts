@@ -21,7 +21,7 @@ import type {
 
 const SOVEREIGN_PRINCIPAL_EMAIL = 'neilbalog07@gmail.com';
 const WALLETKIT_KOTLIN_VERSION = '1.4.2';
-const WALLETCONNECT_PROJECT_ID = 'neoxz-dss-reown-v1';
+const WALLETCONNECT_PROJECT_ID = ''; // Configure only after a real WalletConnect project is provisioned.
 
 export type PaymentErrorCode =
   | 'InvalidPaymentLink'
@@ -71,24 +71,24 @@ const TREASURY_VAULTS: TreasuryFundVault[] = [];
 export const SAMPLE_PAYMENT_LINKS: SamplePaymentLinkPreset[] = [
   {
     id: 'pay-neoxz-cloud',
-    label: 'NEOXZ Cloud Settlement (250.00 USDC)',
+    label: 'DEMO ONLY — NEOXZ Cloud Settlement (250.00 USDC)',
     kind: 'payment_link',
     uri: 'https://pay.walletconnect.com/neoxz-cloud-0x81663091965?merchant=NEOXZ%20Engineering%20Inc.&amount=250.00&currency=USDC',
-    description: 'Standard Reown WalletConnect Pay universal payment link for infrastructure settlement.',
+    description: 'DEMO ONLY. Placeholder URI; not a verified merchant payment request or settlement rail.',
   },
   {
     id: 'pay-founder-coalloc',
-    label: 'NEOXZ × Founder Co-Allocation (500.00 USDC)',
+    label: 'DEMO ONLY — NEOXZ × Founder Co-Allocation (500.00 USDC)',
     kind: 'payment_link',
     uri: 'https://pay.walletconnect.com/neoxz-founder-coalloc-500?merchant=NEOXZ%20x%20Founder%20Treasury&amount=500.00&currency=USDC',
-    description: 'Joint NEOXZ Corporate + Founder Reserve stablecoin crypto settlement routed via WalletKit.Pay.',
+    description: 'DEMO ONLY. Placeholder URI; no treasury funds, wallet balances, or settlement are verified.',
   },
   {
     id: 'pay-hitpay-qr',
-    label: 'HitPay Sovereign Merchant (185.50 USDC)',
+    label: 'DEMO ONLY — HitPay Merchant (185.50 USDC)',
     kind: 'payment_link',
     uri: 'https://pay.walletconnect.com/hitpay-ph-neoxz-9941?merchant=HitPay%20Sovereign%20PH&amount=185.50&currency=USDC',
-    description: 'Cross-chain stablecoin checkout link bridged for Philippine merchant treasury settlement.',
+    description: 'DEMO ONLY. Placeholder URI; no HitPay merchant account or cross-chain settlement is verified.',
   },
   {
     id: 'wc-pairing-only',
