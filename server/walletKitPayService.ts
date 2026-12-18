@@ -533,10 +533,9 @@ function buildTokenizedOption(
 export async function getPaymentOptions(
   paymentLink: string,
   accounts: string[],
-  fundingContext?: {
-  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
- vaultId?: FundPoolSourceId; neoxzSplitPct?: number; tokenId?: string }
+  fundingContext?: { vaultId?: FundPoolSourceId; neoxzSplitPct?: number; tokenId?: string }
 ): Promise<PaymentOptionsResponse> {
+  throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
   if (!isPaymentLink(paymentLink)) {
     throw new WalletKitPaymentError(
       'InvalidPaymentLink',
@@ -916,9 +915,8 @@ export function transferBetweenVaults(
   fromVaultId: FundPoolSourceId,
   toVaultId: FundPoolSourceId,
   amountUsdc: number
-): {
+): { fromVault: TreasuryFundVault; toVault: TreasuryFundVault; transferredAt: string } {
   throw new WalletKitPaymentError('NetworkError', 'Live settlement is disabled until a trusted payment provider or on-chain receipt verifier is configured. No balances or transaction states were changed.');
- fromVault: TreasuryFundVault; toVault: TreasuryFundVault; transferredAt: string } {
   if (!fromVaultId || !toVaultId || fromVaultId === toVaultId) {
     throw new WalletKitPaymentError(
       'InvalidRequest',
