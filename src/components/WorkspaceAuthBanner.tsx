@@ -29,9 +29,11 @@ export default function WorkspaceAuthBanner({
     } catch (err: any) {
       const msg = err?.code || err?.message || 'Unable to complete Google sign-in popup.';
       setAuthError(
-        msg.includes('popup-blocked') || msg.includes('network-request-failed') || msg.includes('cancelled-popup-request')
-          ? 'Browser popup or cross-origin iframe cookie restrictions blocked sign-in. Open in a standalone browser tab to connect Google Workspace.'
-          : msg
+        msg.includes('permission-denied-on-the-service')
+          ? 'Firebase Identity Toolkit returned permission-denied-on-the-service (the Firebase project OAuth consent brand or Identity Toolkit service is currently disabled in Google Cloud).'
+          : msg.includes('popup-blocked') || msg.includes('network-request-failed') || msg.includes('cancelled-popup-request')
+            ? 'Browser popup or cross-origin iframe cookie restrictions blocked sign-in. Open in a standalone browser tab to connect Google Workspace.'
+            : msg
       );
     } finally {
       setIsConnecting(false);

@@ -24,7 +24,11 @@ import {
   Users,
   Activity,
   Tag,
-  Kanban
+  Kanban,
+  Terminal,
+  Database,
+  Code,
+  FileSearch
 } from 'lucide-react';
 import {
   JiraIssue,
@@ -36,13 +40,18 @@ import {
   AtlassianRovoBriefing,
   AtlassianWorkspaceStatus
 } from '../types/atlassian';
+import type {
+  McpResourceEntry,
+  McpServerInfo,
+  ReadMcpResourceResult
+} from '../types/mcpResources';
 
 interface AtlassianTabProps {
   token?: string;
 }
 
 export const AtlassianTab: React.FC<AtlassianTabProps> = () => {
-  const [activeSubTab, setActiveSubTab] = useState<'jira_board' | 'confluence_wiki' | 'service_desk' | 'rovo_ai' | 'sandbox' | 'api_gateway'>('jira_board');
+  const [activeSubTab, setActiveSubTab] = useState<'jira_board' | 'confluence_wiki' | 'service_desk' | 'rovo_ai' | 'sandbox' | 'api_gateway' | 'mcp_resources'>('jira_board');
   const [workspaceStatus, setWorkspaceStatus] = useState<AtlassianWorkspaceStatus | null>(null);
   const [issues, setIssues] = useState<JiraIssue[]>([]);
   const [pages, setPages] = useState<ConfluencePage[]>([]);
@@ -50,6 +59,18 @@ export const AtlassianTab: React.FC<AtlassianTabProps> = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  // MCP Resource Tools State (Gemini CLI list_mcp_resources & read_mcp_resource)
+  const [mcpResources, setMcpResources] = useState<McpResourceEntry[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServerInfo[]>([]);
+  const [mcpServerFilter, setMcpServerFilter] = useState<string>('all');
+  const [mcpSearch, setMcpSearch] = useState<string>('');
+  const [loadingMcp, setLoadingMcp] = useState<boolean>(false);
+  const [activeMcpResource, setActiveMcpResource] = useState<ReadMcpResourceResult | null>(null);
+  const [readingUri, setReadingUri] = useState<string | null>(null);
+  const [mcpLlmOutput, setMcpLlmOutput] = useState<string | null>(null);
+  const [copiedMcpContent, setCopiedMcpContent] = useState<boolean>(false);
+
 
   // Jira Issue Creation Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -130,8 +151,53 @@ export const AtlassianTab: React.FC<AtlassianTabProps> = () => {
     }
   };
 
+  const fetchMcpResources = async (server?: string) => {
+    setLoadingMcp(true);
+    try {
+      const targetServer = server !== undefined ? server : mcpServerFilter;
+      const q = targetServer && targetServer !== 'all' ? `?serverName=${encodeURIComponent(targetServer)}` : '';
+      const [resList, resServers] = await Promise.all([
+        fetch(`/api/mcp/resources${q}`),
+        fetch('/api/mcp/servers')
+      ]);
+      if (resList.ok) {
+        const d = await resList.json();
+        setMcpResources(d.result?.resources || []);
+        setMcpLlmOutput(d.result?.formattedOutput || '');
+      }
+      if (resServers.ok) {
+        const d = await resServers.json();
+        setMcpServers(d.servers || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch MCP resources:', err);
+    } finally {
+      setLoadingMcp(false);
+    }
+  };
+
+  const handleReadMcpResource = async (uri: string) => {
+    setReadingUri(uri);
+    try {
+      const res = await fetch('/api/mcp/resources/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uri })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setActiveMcpResource(d.result);
+      }
+    } catch (err) {
+      console.error('Failed to read MCP resource:', err);
+    } finally {
+      setReadingUri(null);
+    }
+  };
+
   useEffect(() => {
     fetchWorkspaceData();
+    fetchMcpResources();
   }, []);
 
   const handleCreateIssue = async (e: React.FormEvent) => {
@@ -454,6 +520,21 @@ export const AtlassianTab: React.FC<AtlassianTabProps> = () => {
         >
           <Key className="w-3.5 h-3.5 text-amber-300" />
           <span>OAuth &amp; API Token Gateway</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveSubTab('mcp_resources');
+            fetchMcpResources();
+          }}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+            activeSubTab === 'mcp_resources'
+              ? 'bg-cyan-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5 text-cyan-300" />
+          <span>MCP Resource Tools ({mcpResources.length})</span>
         </button>
       </div>
 
@@ -978,6 +1059,320 @@ export const AtlassianTab: React.FC<AtlassianTabProps> = () => {
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* SUB-TAB 7: MCP RESOURCE TOOLS (list_mcp_resources & read_mcp_resource) */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'mcp_resources' && (
+        <div className="space-y-6 text-left font-sans">
+          {/* Header & Tool Specifications Banner */}
+          <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-80 h-80 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
+              <div className="space-y-2 max-w-3xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 font-mono text-xs font-semibold uppercase">
+                    <Terminal className="w-3.5 h-3.5" />
+                    <span>Gemini CLI MCP Tools</span>
+                  </span>
+                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 font-mono text-xs font-semibold">
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    <span>Read-Only · Confirmation: No</span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono text-xs">
+                    {mcpResources.length} Resources Indexed
+                  </span>
+                </div>
+
+                <h3 className="text-xl font-bold text-white font-mono flex items-center gap-2">
+                  <span>Model Context Protocol Resource Tools</span>
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed font-sans">
+                  Contextual resources exposed by Atlassian Cloud, Cloudflare, Cloud Run, Database Toolbox, and Web Intelligence. Enables the model to dynamically discover data sources (<code className="text-cyan-300 font-mono">list_mcp_resources</code>) and retrieve live payloads (<code className="text-cyan-300 font-mono">read_mcp_resource</code>) without centralized authorization friction.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  onClick={() => fetchMcpResources(mcpServerFilter)}
+                  disabled={loadingMcp}
+                  className="flex items-center gap-2 px-3 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer font-mono"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingMcp ? 'animate-spin' : ''}`} />
+                  <span>Refresh Resources</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Tool Specs Grid */}
+            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-3 pt-4 border-t border-slate-800 text-xs font-mono">
+              <div className="p-3 bg-slate-950/70 border border-cyan-500/20 rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between text-cyan-300 font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <Search className="w-3.5 h-3.5" />
+                    <span>list_mcp_resources (ListMcpResources)</span>
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 bg-cyan-500/20 rounded text-cyan-200">Kind: Search</span>
+                </div>
+                <p className="text-slate-400 font-sans text-[11px]">
+                  File: <code className="text-cyan-200">list-mcp-resources.ts</code> · Iterates connected MCP servers and formats plain-text list of URIs and descriptions.
+                </p>
+                <div className="text-[10px] text-slate-400">
+                  Parameter: <code className="text-amber-300">serverName?</code> (string, optional)
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-950/70 border border-purple-500/20 rounded-xl space-y-1.5">
+                <div className="flex items-center justify-between text-purple-300 font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>read_mcp_resource (ReadMcpResource)</span>
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 bg-purple-500/20 rounded text-purple-200">Kind: Read</span>
+                </div>
+                <p className="text-slate-400 font-sans text-[11px]">
+                  File: <code className="text-purple-200">read-mcp-resource.ts</code> · Locates resource by URI, invokes server resources/read, extracts text or binary placeholder.
+                </p>
+                <div className="text-[10px] text-slate-400">
+                  Parameter: <code className="text-amber-300">uri</code> (string, required)
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Connected Servers & Filter Bar */}
+          <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-mono text-slate-400 font-bold mr-1">Filter Server:</span>
+                <button
+                  onClick={() => {
+                    setMcpServerFilter('all');
+                    fetchMcpResources('all');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
+                    mcpServerFilter === 'all'
+                      ? 'bg-blue-600 text-white shadow'
+                      : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All ({mcpResources.length})
+                </button>
+                {['atlassian', 'cloudflare', 'cloud-run', 'database-toolbox', 'agency-agents', 'web-intelligence', 'developer-knowledge', 'python-mcp-cli', 'gemini-api-docs', 'founder-files'].map((sName) => (
+                  <button
+                    key={sName}
+                    onClick={() => {
+                      setMcpServerFilter(sName);
+                      fetchMcpResources(sName);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
+                      mcpServerFilter === sName
+                        ? 'bg-cyan-600 text-white shadow'
+                        : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {sName}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-500" />
+                <input
+                  type="text"
+                  placeholder="Filter by URI or name..."
+                  value={mcpSearch}
+                  onChange={(e) => setMcpSearch(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Main Two-Column Layout: Resources List & Inspector */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left: Discovered Resources List */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="flex items-center justify-between text-xs font-mono text-slate-400 px-1">
+                <span>Discovered Contextual Resources ({mcpResources.filter(r => !mcpSearch || r.uri.toLowerCase().includes(mcpSearch.toLowerCase()) || r.name.toLowerCase().includes(mcpSearch.toLowerCase())).length})</span>
+                <span>Click resource to execute read_mcp_resource</span>
+              </div>
+
+              {loadingMcp ? (
+                <div className="p-8 bg-slate-900 border border-slate-800 rounded-xl text-center text-slate-400 font-mono text-xs flex items-center justify-center gap-2">
+                  <RefreshCw className="w-4 h-4 text-cyan-400 animate-spin" />
+                  <span>Discovering MCP resources across connected servers...</span>
+                </div>
+              ) : mcpResources.length === 0 ? (
+                <div className="p-8 bg-slate-900 border border-slate-800 rounded-xl text-center text-slate-400 font-mono text-xs">
+                  No MCP resources found matching filter.
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
+                  {mcpResources
+                    .filter((r) => {
+                      if (!mcpSearch) return true;
+                      const q = mcpSearch.toLowerCase();
+                      return (
+                        r.uri.toLowerCase().includes(q) ||
+                        r.name.toLowerCase().includes(q) ||
+                        r.description.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((resource) => {
+                      const isSelected = activeMcpResource?.uri === resource.uri;
+                      const isReading = readingUri === resource.uri;
+
+                      return (
+                        <div
+                          key={resource.uri}
+                          onClick={() => handleReadMcpResource(resource.uri)}
+                          className={`p-4 rounded-xl border transition-all cursor-pointer text-left space-y-2 ${
+                            isSelected
+                              ? 'bg-cyan-950/40 border-cyan-500/60 shadow-lg shadow-cyan-950/20'
+                              : 'bg-slate-900/90 border-slate-800 hover:border-slate-700 hover:bg-slate-800/80'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold uppercase ${
+                                  resource.serverName === 'atlassian'
+                                    ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                                    : resource.serverName === 'cloudflare'
+                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                    : resource.serverName === 'database-toolbox'
+                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                    : resource.serverName === 'agency-agents'
+                                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                                    : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                                }`}>
+                                  {resource.serverName}
+                                </span>
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                                  {resource.kind}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-500">
+                                  {resource.mimeType}
+                                </span>
+                              </div>
+                              <h4 className="text-sm font-bold text-white truncate font-sans">
+                                {resource.name}
+                              </h4>
+                            </div>
+
+                            <button
+                              disabled={isReading}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleReadMcpResource(resource.uri);
+                              }}
+                              className="px-2.5 py-1.5 rounded bg-slate-800 hover:bg-cyan-600 text-slate-200 hover:text-white text-[11px] font-mono font-semibold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 border border-slate-700"
+                            >
+                              {isReading ? (
+                                <RefreshCw className="w-3 h-3 animate-spin text-cyan-300" />
+                              ) : (
+                                <ArrowRight className="w-3 h-3" />
+                              )}
+                              <span>{isReading ? 'Reading...' : 'Read'}</span>
+                            </button>
+                          </div>
+
+                          <div className="p-2 bg-slate-950/80 rounded border border-slate-800/80 text-[11px] font-mono text-cyan-300 break-all select-all flex items-center justify-between gap-2">
+                            <span>{resource.uri}</span>
+                          </div>
+
+                          <p className="text-xs text-slate-400 font-sans line-clamp-2">
+                            {resource.description}
+                          </p>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+
+            {/* Right: Read Resource Inspector & LLM Output Preview */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <FileSearch className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
+                      Resource Inspector
+                    </span>
+                  </div>
+                  {activeMcpResource && (
+                    <button
+                      onClick={() => {
+                        if (activeMcpResource.text) {
+                          navigator.clipboard.writeText(activeMcpResource.text);
+                          setCopiedMcpContent(true);
+                          setTimeout(() => setCopiedMcpContent(false), 2000);
+                        }
+                      }}
+                      className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedMcpContent ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedMcpContent ? 'Copied' : 'Copy Payload'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {activeMcpResource ? (
+                  <div className="space-y-3">
+                    <div className="space-y-1 text-xs font-mono">
+                      <div className="text-slate-400 text-[11px]">URI:</div>
+                      <div className="p-2 bg-slate-950 rounded border border-slate-800 text-cyan-300 text-[11px] break-all">
+                        {activeMcpResource.uri}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                      <div className="p-2 bg-slate-950 rounded border border-slate-800">
+                        <span className="text-slate-500 block text-[10px]">Server:</span>
+                        <span className="text-white font-bold">{activeMcpResource.serverName}</span>
+                      </div>
+                      <div className="p-2 bg-slate-950 rounded border border-slate-800">
+                        <span className="text-slate-500 block text-[10px]">Size:</span>
+                        <span className="text-emerald-300 font-bold">{activeMcpResource.sizeBytes} bytes</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-mono text-slate-400">Content Payload (llmContent):</span>
+                      <pre className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono text-slate-200 overflow-x-auto max-h-[380px] overflow-y-auto whitespace-pre-wrap leading-relaxed">
+                        {activeMcpResource.text || activeMcpResource.binaryPlaceholder || '[Binary Content]'}
+                      </pre>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-slate-500 font-mono text-xs space-y-2">
+                    <Terminal className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p>Select any resource from the list on the left to invoke <code className="text-cyan-400">read_mcp_resource</code> and inspect its live payload.</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Gemini CLI Output Preview */}
+              <div className="p-4 bg-slate-900 border border-slate-800 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+                  <span className="flex items-center gap-1.5 font-bold text-white">
+                    <Terminal className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Gemini CLI / MCP Plain-Text Response</span>
+                  </span>
+                  <span className="text-[10px] text-slate-500">list-mcp-resources.ts</span>
+                </div>
+                <pre className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-[11px] font-mono text-slate-300 overflow-x-auto max-h-[180px] overflow-y-auto whitespace-pre leading-relaxed">
+                  {mcpLlmOutput || 'Executing list_mcp_resources...'}
+                </pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
 
       {/* Create Jira Issue Modal */}
       {showCreateModal && (

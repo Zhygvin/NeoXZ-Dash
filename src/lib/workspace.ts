@@ -1,4 +1,5 @@
 import { clearWorkspaceAccessToken, isValidGoogleAccessToken } from './firebase';
+import { safeJsonParse, safeLocalStorageSet } from './errorHandler';
 
 // Google Workspace API helper service
 
@@ -464,7 +465,8 @@ export interface KeepNote {
 function getLocalKeepNotes(): KeepNote[] {
   const local = localStorage.getItem('neoxz_fallback_keep_notes');
   if (local) {
-    return JSON.parse(local);
+    const parsed = safeJsonParse<KeepNote[] | null>(local, null);
+    if (Array.isArray(parsed)) return parsed;
   }
   const defaultNotes: KeepNote[] = [
     {
@@ -478,7 +480,7 @@ function getLocalKeepNotes(): KeepNote[] {
       body: { text: { text: 'Group settlement 73418856 active and validated for cross-border node payments.' } }
     }
   ];
-  localStorage.setItem('neoxz_fallback_keep_notes', JSON.stringify(defaultNotes));
+  safeLocalStorageSet('neoxz_fallback_keep_notes', defaultNotes);
   return defaultNotes;
 }
 
@@ -579,7 +581,8 @@ export interface PersonContact {
 function getLocalContacts(): PersonContact[] {
   const local = localStorage.getItem('neoxz_fallback_contacts');
   if (local) {
-    return JSON.parse(local);
+    const parsed = safeJsonParse<PersonContact[] | null>(local, null);
+    if (Array.isArray(parsed)) return parsed;
   }
   const defaultContacts: PersonContact[] = [
     {
@@ -591,7 +594,7 @@ function getLocalContacts(): PersonContact[] {
       organizations: [{ name: 'NEOXZ Engineering Inc', title: 'Managing Director' }]
     }
   ];
-  localStorage.setItem('neoxz_fallback_contacts', JSON.stringify(defaultContacts));
+  safeLocalStorageSet('neoxz_fallback_contacts', defaultContacts);
   return defaultContacts;
 }
 
@@ -699,13 +702,14 @@ export interface GoogleTask {
 function getLocalTaskLists(): TaskList[] {
   const local = localStorage.getItem('neoxz_fallback_tasklists');
   if (local) {
-    return JSON.parse(local);
+    const parsed = safeJsonParse<TaskList[] | null>(local, null);
+    if (Array.isArray(parsed)) return parsed;
   }
   const defaultLists: TaskList[] = [
     { id: 'list-1', title: 'NEOXZ Sovereign Tasks' },
     { id: 'list-2', title: 'Wise Direct Settlements' }
   ];
-  localStorage.setItem('neoxz_fallback_tasklists', JSON.stringify(defaultLists));
+  safeLocalStorageSet('neoxz_fallback_tasklists', defaultLists);
   return defaultLists;
 }
 
@@ -713,7 +717,8 @@ function getLocalTasksForList(listId: string): GoogleTask[] {
   const key = `neoxz_fallback_tasks_${listId}`;
   const local = localStorage.getItem(key);
   if (local) {
-    return JSON.parse(local);
+    const parsed = safeJsonParse<GoogleTask[] | null>(local, null);
+    if (Array.isArray(parsed)) return parsed;
   }
   const defaultTasks: GoogleTask[] = listId === 'list-1' ? [
     { id: 'task-1', title: 'Validate DSS Background Handshake protocol', notes: 'Verify sub-second settlement direct loops', status: 'needsAction' },
@@ -721,7 +726,7 @@ function getLocalTasksForList(listId: string): GoogleTask[] {
   ] : [
     { id: 'task-3', title: 'Verify Wise group 73418856', notes: 'Connect and query payout ledgers', status: 'needsAction' }
   ];
-  localStorage.setItem(key, JSON.stringify(defaultTasks));
+  safeLocalStorageSet(key, defaultTasks);
   return defaultTasks;
 }
 

@@ -134,12 +134,13 @@ service cloud.firestore {
     // App Notification validation
     function isValidAppNotification(data) {
       return data.keys().hasAll(['id', 'userId', 'title', 'message', 'category', 'read', 'timestamp'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'category', 'read', 'timestamp', 'linkTab', 'actionLabel'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'category', 'severity', 'read', 'timestamp', 'linkTab', 'actionLabel'])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 256
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 1024
         && data.category is string && (data.category == 'important_event' || data.category == 'new_feature' || data.category == 'recommendation')
+        && (!('severity' in data) || (data.severity is string && (data.severity == 'info' || data.severity == 'success' || data.severity == 'warning' || data.severity == 'error')))
         && data.read is bool
         && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64
         && (!('linkTab' in data) || (data.linkTab is string && data.linkTab.size() <= 64))
@@ -917,8 +918,46 @@ service cloud.firestore {
         && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 1099511627776
         && data.isShared is bool
         && data.ownerEmail is string && data.ownerEmail.size() <= 160
+      && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+      && data.pickedAt is string && data.pickedAt.size() >= 1 && data.pickedAt.size() <= 64;
+    }
+
+    // Immutable Digital Financing Taskforce Feed Snapshot validation
+    function isValidDftFeedSnapshot(data) {
+      return data.keys().hasAll(['snapshotId', 'feedUrl', 'feedDigest', 'sourceMode', 'articlesCount', 'institutionsCount', 'activeIntegrationsCount', 'goldSpotUsdPerOz', 'iraAllocationUsd', 'iraBreakevenPriceIncreasePct', 'melocCurrentLtvPct', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.keys().hasOnly(['snapshotId', 'feedUrl', 'feedDigest', 'sourceMode', 'articlesCount', 'institutionsCount', 'activeIntegrationsCount', 'goldSpotUsdPerOz', 'iraAllocationUsd', 'iraBreakevenPriceIncreasePct', 'melocCurrentLtvPct', 'sovereignChecksum', 'enforcedBy', 'capturedAt'])
+        && data.snapshotId is string && data.snapshotId.size() >= 1 && data.snapshotId.size() <= 128
+        && data.feedUrl is string && data.feedUrl.size() >= 1 && data.feedUrl.size() <= 256
+        && data.feedDigest is string && data.feedDigest.size() >= 1 && data.feedDigest.size() <= 128
+        && data.sourceMode is string && (data.sourceMode == 'LOCAL_ATTACHMENT_VERIFIED' || data.sourceMode == 'LIVE_RSS_VERIFIED' || data.sourceMode == 'ATTACHMENT_AND_LIVE')
+        && data.articlesCount is number && data.articlesCount >= 0 && data.articlesCount <= 500
+        && data.institutionsCount is number && data.institutionsCount >= 0 && data.institutionsCount <= 200
+        && data.activeIntegrationsCount is number && data.activeIntegrationsCount >= 0 && data.activeIntegrationsCount <= 50
+        && data.goldSpotUsdPerOz is number && data.goldSpotUsdPerOz >= 100 && data.goldSpotUsdPerOz <= 100000
+        && data.iraAllocationUsd is number && data.iraAllocationUsd >= 0 && data.iraAllocationUsd <= 100000000
+        && data.iraBreakevenPriceIncreasePct is number && data.iraBreakevenPriceIncreasePct >= 0 && data.iraBreakevenPriceIncreasePct <= 500
+        && data.melocCurrentLtvPct is number && data.melocCurrentLtvPct >= 0 && data.melocCurrentLtvPct <= 1000
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
         && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
-        && data.pickedAt is string && data.pickedAt.size() >= 1 && data.pickedAt.size() <= 64;
+        && data.capturedAt is string && data.capturedAt.size() >= 1 && data.capturedAt.size() <= 64;
+    }
+
+    // Immutable Digital Financing Taskforce Gemini 4 Collaboration validation
+    function isValidDftCollaboration(data) {
+      return data.keys().hasAll(['collabId', 'focusArea', 'prompt', 'summary', 'integrationActions', 'riskAndComplianceControls', 'treasuryAllocationInsights', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.keys().hasOnly(['collabId', 'focusArea', 'prompt', 'summary', 'integrationActions', 'riskAndComplianceControls', 'treasuryAllocationInsights', 'recommendedNextAction', 'model', 'sovereignChecksum', 'enforcedBy', 'createdAt'])
+        && data.collabId is string && data.collabId.size() >= 1 && data.collabId.size() <= 128
+        && data.focusArea is string && (data.focusArea == 'bullion_treasury_integration' || data.focusArea == 'ira_fiduciary_compliance' || data.focusArea == 'meloc_liquidity_modeling' || data.focusArea == 'quant_precious_metals_alpha')
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2048
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 4096
+        && isOasStringBoundedList(data.integrationActions, 12)
+        && isOasStringBoundedList(data.riskAndComplianceControls, 12)
+        && isOasStringBoundedList(data.treasuryAllocationInsights, 12)
+        && data.recommendedNextAction is string && data.recommendedNextAction.size() >= 1 && data.recommendedNextAction.size() <= 1024
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.sovereignChecksum is string && data.sovereignChecksum.size() >= 1 && data.sovereignChecksum.size() <= 128
+        && data.enforcedBy is string && data.enforcedBy == 'neilbalog07@gmail.com' && data.enforcedBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64;
     }
 
     // Rules for Metrics collection (Sovereign Principal Read-Only)
@@ -1615,6 +1654,30 @@ service cloud.firestore {
         && incoming().selectionId == selectionId;
       allow update: if false; // Point-in-time Drive picker references are immutable; delete and re-pick instead
       allow delete: if isSovereignPrincipal() && isValidId(selectionId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Digital Financing Taskforce Feed Snapshots
+    match /dftFeedSnapshots/{snapshotId} {
+      allow get: if isSovereignPrincipal() && isValidId(snapshotId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(snapshotId)
+        && isValidDftFeedSnapshot(incoming())
+        && incoming().snapshotId == snapshotId;
+      allow update: if false; // Point-in-time feed & simulator snapshots are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(snapshotId) && existing().enforcedBy == 'neilbalog07@gmail.com';
+    }
+
+    // Rules for Immutable Digital Financing Taskforce Gemini 4 Collaboration Records
+    match /dftCollaborations/{collabId} {
+      allow get: if isSovereignPrincipal() && isValidId(collabId) && (resource == null || existing().enforcedBy == 'neilbalog07@gmail.com');
+      allow list: if isSovereignPrincipal() && existing().enforcedBy == 'neilbalog07@gmail.com';
+      allow create: if isSovereignPrincipal()
+        && isValidId(collabId)
+        && isValidDftCollaboration(incoming())
+        && incoming().collabId == collabId;
+      allow update: if false; // Point-in-time collaboration blueprints are immutable
+      allow delete: if isSovereignPrincipal() && isValidId(collabId) && existing().enforcedBy == 'neilbalog07@gmail.com';
     }
   }
 }

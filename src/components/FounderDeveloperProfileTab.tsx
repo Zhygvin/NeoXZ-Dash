@@ -31,12 +31,14 @@ import {
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db, handleFirestoreError, isAuthorizedPrincipalUser, OperationType } from '../lib/firebase';
 import type {
+  BuilderPassportRecord,
   CollabFocusArea,
   CreatorCollaborationRecord,
   DeveloperProfileStateResponse,
   FounderDeveloperProfile,
   PlatformCategory,
 } from '../types/developerProfile';
+import { BuilderPassportCard } from './BuilderPassportCard';
 
 interface FounderDeveloperProfileTabProps {
   onNavigateToTab?: (tabId: string) => void;
@@ -816,6 +818,23 @@ export const FounderDeveloperProfileTab: React.FC<FounderDeveloperProfileTabProp
                 </button>
               </form>
             </div>
+          </div>
+
+          <div className="lg:col-span-12">
+            <BuilderPassportCard
+              initialPassport={state?.builderPassport}
+              onPassportUpdated={(nextPass: BuilderPassportRecord) => {
+                setState((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        builderPassport: nextPass,
+                      }
+                    : prev
+                );
+                void loadState();
+              }}
+            />
           </div>
         </div>
       )}

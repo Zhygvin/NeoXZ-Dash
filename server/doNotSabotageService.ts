@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import type {
   DoNotSabotageCollaborationRecord,
+  DoNotSabotageDeploymentStatus,
   DoNotSabotageModelEngine,
   DoNotSabotagePolicyConfig,
   DoNotSabotagePromptInspectionResult,
@@ -14,6 +15,8 @@ import type {
 
 const AUTHORIZED_PRINCIPAL_EMAIL = 'neilbalog07@gmail.com';
 const SKILL_REL_PATH = 'skills/do_not_sabotage/SKILL.md';
+const DEPLOYED_SKILL_REL_PATH = '.agents/skills/do-not-sabotage/SKILL.md';
+const SKILLS_LOCK_REL_PATH = 'skills-lock.json';
 
 function computeChecksum(seed: string): string {
   return crypto
@@ -40,6 +43,7 @@ let lastRecalibrationVerification: DoNotSabotageRecalibrationVerificationReport 
 let cachedSpec: DoNotSabotageSkillSpec | null = null;
 let cachedChecks: DoNotSabotageSubsystemCheck[] = [];
 let lastAuditAt = new Date().toISOString();
+let lastDeployedAt: string | null = null;
 
 function parseFrontmatterAndDirectives(markdown: string): {
   name: string;
@@ -92,6 +96,126 @@ function safeReadWorkspaceFile(relPath: string): string | null {
   } catch {
     return null;
   }
+}
+
+function safeWriteWorkspaceRegularFile(relPath: string, content: string): void {
+  const rootDir = process.cwd();
+  const resolved = path.resolve(rootDir, relPath);
+  if (!resolved.startsWith(rootDir + path.sep)) {
+    throw new Error(`Path traversal rejected for workspace target: ${relPath}`);
+  }
+  const parentDir = path.dirname(resolved);
+  fs.mkdirSync(parentDir, { recursive: true });
+  if (fs.existsSync(parentDir) && fs.lstatSync(parentDir).isSymbolicLink()) {
+    throw new Error(`Refusing to deploy into symlinked parent directory: ${parentDir}`);
+  }
+  if (fs.existsSync(resolved) && fs.lstatSync(resolved).isSymbolicLink()) {
+    fs.unlinkSync(resolved);
+  }
+  fs.writeFileSync(resolved, content, 'utf8');
+}
+
+function hasAnyAgentSymlinks(): boolean {
+  const rootDir = process.cwd();
+  const dirsToCheck = [
+    path.resolve(rootDir, '.agents', 'skills'),
+    path.resolve(rootDir, '.claude'),
+  ];
+  for (const dir of dirsToCheck) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) return true;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          const nested = fs.readdirSync(full, { withFileTypes: true });
+          if (nested.some((n) => n.isSymbolicLink())) return true;
+        }
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function inspectDoNotSabotageDeployment(
+  specInput?: DoNotSabotageSkillSpec
+): DoNotSabotageDeploymentStatus {
+  const spec = specInput || cachedSpec || ingestDoNotSabotageSkill();
+  const rootDir = process.cwd();
+
+  const deployedResolved = path.resolve(rootDir, DEPLOYED_SKILL_REL_PATH);
+  let deployedOnDisk = false;
+  let deployedDigestMatches = false;
+  try {
+    if (fs.existsSync(deployedResolved)) {
+      const lstat = fs.lstatSync(deployedResolved);
+      if (lstat.isFile() && !lstat.isSymbolicLink()) {
+        deployedOnDisk = true;
+        const deployedContent = fs.readFileSync(deployedResolved, 'utf8');
+        const deployedHash = crypto.createHash('sha256').update(deployedContent).digest('hex');
+        deployedDigestMatches = deployedHash === spec.sha256Digest;
+      }
+    }
+  } catch {
+    deployedOnDisk = false;
+    deployedDigestMatches = false;
+  }
+
+  let lockfileRegistered = false;
+  let lockfileHashMatches = false;
+  const lockRaw = safeReadWorkspaceFile(SKILLS_LOCK_REL_PATH);
+  if (lockRaw) {
+    try {
+      const lockParsed = JSON.parse(lockRaw);
+      const entry = lockParsed?.skills?.['do-not-sabotage'];
+      if (entry && typeof entry.computedHash === 'string') {
+        lockfileRegistered = true;
+        lockfileHashMatches = entry.computedHash === spec.sha256Digest;
+      }
+    } catch {
+      lockfileRegistered = false;
+      lockfileHashMatches = false;
+    }
+  }
+
+  const workspaceCleanOfSymlinks = !hasAnyAgentSymlinks();
+  const distIndexPath = path.resolve(rootDir, 'dist', 'index.html');
+  const distFaviconPath = path.resolve(rootDir, 'dist', 'favicon.ico');
+  const distAssetsReady =
+    fs.existsSync(distIndexPath) && fs.statSync(distIndexPath).size > 0;
+  const distFaviconPresent =
+    fs.existsSync(distFaviconPath) && fs.statSync(distFaviconPath).size > 0;
+
+  const deployedAt =
+    lastDeployedAt ||
+    (deployedOnDisk
+      ? fs.statSync(deployedResolved).mtime.toISOString()
+      : new Date().toISOString());
+
+  return {
+    deployedSkillPath: DEPLOYED_SKILL_REL_PATH,
+    lockfilePath: SKILLS_LOCK_REL_PATH,
+    deployedOnDisk,
+    deployedDigestMatches,
+    lockfileRegistered,
+    lockfileHashMatches,
+    workspaceCleanOfSymlinks,
+    distAssetsReady,
+    distFaviconPresent,
+    deployedAgentTargets: [
+      DEPLOYED_SKILL_REL_PATH,
+      SKILLS_LOCK_REL_PATH,
+      'server/securityMiddleware.ts',
+      SKILL_REL_PATH,
+    ],
+    deployedAt,
+    deploymentChecksum: computeChecksum(
+      `${spec.sha256Digest}|${deployedDigestMatches}|${lockfileHashMatches}|${workspaceCleanOfSymlinks}`
+    ),
+  };
 }
 
 export function ingestDoNotSabotageSkill(): DoNotSabotageSkillSpec {
@@ -297,6 +421,29 @@ export function runDoNotSabotageAudit(): {
     linkedTab: 'governance-compliance',
   });
 
+  // 8. Deployed Agent Skill Runtime & Lockfile Pinning
+  const deployment = inspectDoNotSabotageDeployment(spec);
+  const deploymentCalibrated =
+    deployment.deployedOnDisk &&
+    deployment.deployedDigestMatches &&
+    deployment.lockfileRegistered &&
+    deployment.lockfileHashMatches &&
+    deployment.workspaceCleanOfSymlinks;
+  checks.push({
+    checkId: 'chk-agent-skill-deployment',
+    subsystem: 'Deployed Agent Skill & Lockfile',
+    targetFile: `${DEPLOYED_SKILL_REL_PATH} · ${SKILLS_LOCK_REL_PATH}`,
+    category: 'Integrity',
+    status: deploymentCalibrated ? 'CALIBRATED' : 'ATTENTION',
+    score: deploymentCalibrated ? 100 : 65,
+    finding: deploymentCalibrated
+      ? `Skill deployed as non-symlink regular file at ${DEPLOYED_SKILL_REL_PATH}, pinned in ${SKILLS_LOCK_REL_PATH} (${spec.sha256Digest.slice(0, 12)}...), and workspace verified symlink-free.`
+      : 'Agent skill deployment copy in .agents/skills/do-not-sabotage or SHA-256 lockfile entry requires deployment sync.',
+    recalibrationAction:
+      'Run POST /api/do-not-sabotage/deploy to copy SKILL.md cleanly and pin computedHash in skills-lock.json.',
+    linkedTab: 'agent-skills',
+  });
+
   cachedChecks = checks;
   lastAuditAt = new Date().toISOString();
 
@@ -315,6 +462,75 @@ export function runDoNotSabotageAudit(): {
       lastAuditAt,
     },
   };
+}
+
+export function deployDoNotSabotageSkill(): {
+  spec: DoNotSabotageSkillSpec;
+  deployment: DoNotSabotageDeploymentStatus;
+  audit: ReturnType<typeof runDoNotSabotageAudit>;
+  state: DoNotSabotageStateResponse;
+} {
+  const spec = ingestDoNotSabotageSkill();
+  if (spec.sourceMode !== 'WORKSPACE_DISK_VERIFIED') {
+    throw new Error(
+      `Cannot deploy skill: canonical ${SKILL_REL_PATH} is missing on workspace disk.`
+    );
+  }
+
+  // Deploy SKILL.md as a real regular file (no symlinks so deploy hygiene stays clean)
+  safeWriteWorkspaceRegularFile(DEPLOYED_SKILL_REL_PATH, spec.rawMarkdown);
+
+  // Pin SHA-256 hash inside skills-lock.json while preserving existing entries
+  const lockRaw = safeReadWorkspaceFile(SKILLS_LOCK_REL_PATH);
+  let lockObj: { version: number; skills: Record<string, Record<string, string>> } = {
+    version: 2,
+    skills: {},
+  };
+  if (lockRaw) {
+    try {
+      const parsed = JSON.parse(lockRaw);
+      if (parsed && typeof parsed === 'object') {
+        lockObj = {
+          version: Number(parsed.version) || 2,
+          skills: parsed.skills && typeof parsed.skills === 'object' ? { ...parsed.skills } : {},
+        };
+      }
+    } catch {
+      lockObj = { version: 2, skills: {} };
+    }
+  }
+
+  lockObj.skills['do-not-sabotage'] = {
+    source: 'skills/do_not_sabotage',
+    sourceType: 'local-sovereign',
+    skillPath: SKILL_REL_PATH,
+    computedHash: spec.sha256Digest,
+  };
+
+  const orderedSkills: Record<string, Record<string, string>> = {};
+  for (const key of Object.keys(lockObj.skills).sort()) {
+    orderedSkills[key] = lockObj.skills[key];
+  }
+  safeWriteWorkspaceRegularFile(
+    SKILLS_LOCK_REL_PATH,
+    `${JSON.stringify({ version: lockObj.version, skills: orderedSkills }, null, 2)}\n`
+  );
+
+  lastDeployedAt = new Date().toISOString();
+  const audit = runDoNotSabotageAudit();
+  const deployment = inspectDoNotSabotageDeployment(audit.spec);
+  const state: DoNotSabotageStateResponse = {
+    spec: audit.spec,
+    policy: currentPolicy,
+    checks: audit.checks,
+    lastInspection: lastInspectionResult,
+    collaborations: [...collaborationHistory],
+    lastRecalibrationVerification,
+    deployment,
+    metrics: audit.metrics,
+  };
+
+  return { spec: audit.spec, deployment, audit, state };
 }
 
 export function recalibrateDoNotSabotagePolicy(input: {
@@ -544,7 +760,7 @@ export function runRecalibrationVerificationV1(): {
     ],
     recommendedNextAction:
       'Enable unified CI/CD pipelines to enforce all calibration guards programmatically.',
-    model: 'gemini-3.7-flash',
+    model: currentPolicy.preferredModelEngine,
     sovereignChecksum: 'c7e2d4ffce6a4483adb3f4d1bdf812ecf7e2d4ffce6a4483adb3f4d1bdf812ec',
     enforcedBy: AUTHORIZED_PRINCIPAL_EMAIL,
     createdAt: nowIso,
@@ -573,6 +789,7 @@ export function runRecalibrationVerificationV1(): {
       lastInspection: lastInspectionResult,
       collaborations: [...collaborationHistory],
       lastRecalibrationVerification,
+      deployment: inspectDoNotSabotageDeployment(audit.spec),
       metrics: audit.metrics,
     },
   };
@@ -607,6 +824,7 @@ export function getDoNotSabotageState(): DoNotSabotageStateResponse {
     lastInspection: lastInspectionResult,
     collaborations: [...collaborationHistory],
     lastRecalibrationVerification,
+    deployment: inspectDoNotSabotageDeployment(audit.spec),
     metrics: audit.metrics,
   };
 }

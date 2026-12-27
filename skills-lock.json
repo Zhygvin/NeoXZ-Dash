@@ -1,11 +1,29 @@
 {
   "version": 2,
   "skills": {
+    "agency-agents-orchestrator": {
+      "source": "msitarzewski/agency-agents",
+      "sourceType": "github",
+      "skillPath": "skills/agency-agents-orchestrator/SKILL.md",
+      "computedHash": "f0787a2fe121f2552a6acb5ff069a059117decd15ac0012d435f99f5b51705e9"
+    },
     "android-cli": {
       "source": "android/android-cli-plugin",
       "sourceType": "github",
       "skillPath": "plugins/android-cli-claude/skills/android-cli/SKILL.md",
       "computedHash": "d53f24079877c8fc69b7a6115a77a76c8c7f40716ba089fd738c10514bf11d4c"
+    },
+    "bandwidth-connection-enhance": {
+      "source": "public/assets/aistudio/2026_12_19_SKILL-Bandwidth-Connection-Enhance-NeoXZ-EI__2__4abaa98b.pdf",
+      "sourceType": "local-sovereign",
+      "skillPath": ".agents/skills/bandwidth-connection-enhance/SKILL.md",
+      "computedHash": "4abaa98bf33ccd93c405cfabc59d9de05d6014943cfe2ef2b81e623b8a9d1b5f"
+    },
+    "do-not-sabotage": {
+      "source": "skills/do_not_sabotage",
+      "sourceType": "local-sovereign",
+      "skillPath": "skills/do_not_sabotage/SKILL.md",
+      "computedHash": "aa8643c48bda7dff11214250f283b336ea64ba401d76506a50db07eab60aad8e"
     },
     "modern-web-guidance": {
       "source": "GoogleChrome/modern-web-guidance",

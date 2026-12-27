@@ -75,6 +75,21 @@ export interface DoNotSabotageCollaborationRecord {
   createdAt: string;
 }
 
+export interface DoNotSabotageDeploymentStatus {
+  deployedSkillPath: string;
+  lockfilePath: string;
+  deployedOnDisk: boolean;
+  deployedDigestMatches: boolean;
+  lockfileRegistered: boolean;
+  lockfileHashMatches: boolean;
+  workspaceCleanOfSymlinks: boolean;
+  distAssetsReady: boolean;
+  distFaviconPresent: boolean;
+  deployedAgentTargets: string[];
+  deployedAt: string;
+  deploymentChecksum: string;
+}
+
 export interface DoNotSabotageRecalibrationVerificationReport {
   collabId: string;
   firestoreDatabaseId: string;
@@ -92,6 +107,7 @@ export interface DoNotSabotageStateResponse {
   lastInspection: DoNotSabotagePromptInspectionResult | null;
   collaborations: DoNotSabotageCollaborationRecord[];
   lastRecalibrationVerification?: DoNotSabotageRecalibrationVerificationReport | null;
+  deployment?: DoNotSabotageDeploymentStatus;
   metrics: {
     calibrationScorePct: number;
     calibratedChecksCount: number;

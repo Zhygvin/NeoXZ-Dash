@@ -111,6 +111,29 @@ export type CloudflareDomainProbeStatus =
   | 'GOING_LIVE_DNS_ACTIVE'
   | 'PROBE_FAILED';
 
+export interface CloudflareIngestedManifestPackage {
+  name: string;
+  specifier: string;
+}
+
+export interface CloudflareIngestedSiteManifest {
+  appTitle: string | null;
+  mountNodeId: string | null;
+  tailwindCdnUrl: string | null;
+  googleFonts: string[];
+  importMapPackages: CloudflareIngestedManifestPackage[];
+  themeColors: string[];
+  extractedAt: string;
+}
+
+export interface CloudflareIngestedSecurityHeaders {
+  accessControlAllowOrigin: string | null;
+  cacheControl: string | null;
+  referrerPolicy: string | null;
+  xContentTypeOptions: string | null;
+  strictTransportSecurity: string | null;
+}
+
 export interface CloudflareIngestedDomainRecord {
   domainId: string;
   hostname: string;
@@ -122,8 +145,16 @@ export interface CloudflareIngestedDomainRecord {
   serverHeader: string | null;
   cfRay: string | null;
   pageTitle: string | null;
+  httpProtocol: string | null;
+  altSvc: string | null;
+  contentType: string | null;
+  contentBytes: number;
+  contentSha256: string | null;
   dnsARecords: string[];
+  dnsAaaaRecords: string[];
   dnsCnameRecords: string[];
+  securityHeaders: CloudflareIngestedSecurityHeaders;
+  ingestedManifest: CloudflareIngestedSiteManifest | null;
   tlsActive: boolean;
   latencyMs: number;
   status: CloudflareDomainProbeStatus;
@@ -164,6 +195,38 @@ export interface CloudflareDomainMeshState {
   sovereignChecksum: string;
 }
 
+export interface CloudflareAsConnectionType {
+  id: 'stub' | 'multihomed' | 'transit';
+  name: string;
+  upstreamConnections: string;
+  allowsThirdPartyTransit: boolean;
+  typicalOperators: string;
+  summary: string;
+  resilienceNote: string;
+}
+
+export interface CloudflareAutonomousSystemGuide {
+  sourceUrl: string;
+  title: string;
+  category: string;
+  publisher: string;
+  sourceMode: 'LIVE_HTML_FETCHED' | 'HTTP_CHALLENGE_REFERENCE_GROUNDED';
+  httpStatus: number | null;
+  cfMitigated: string | null;
+  cfRay: string | null;
+  definition: string;
+  asnOverview: string;
+  asnBitFormats: string[];
+  asnExamples: Array<{ operator: string; asn: string; role: string }>;
+  routingProtocols: Array<{ protocol: string; scope: string; role: string }>;
+  connectionTypes: CloudflareAsConnectionType[];
+  neoxzArchitectureAlignment: string[];
+  honestyDisclosure: string;
+  sha256Digest: string;
+  ingestedAt: string;
+  lastProbedAt: string;
+}
+
 export interface CloudflareMcpStateResponse {
   tools: CloudflareMcpToolDefinition[];
   sourceMode: 'LIVE_SCHEMA_REACHABLE' | 'CANONICAL_INLINE_CACHE';
@@ -177,6 +240,7 @@ export interface CloudflareMcpStateResponse {
   lastExecute: CloudflareExecuteRunResult | null;
   collaborations: CloudflareMcpCollaborationRecord[];
   domainMesh: CloudflareDomainMeshState;
+  autonomousSystemGuide?: CloudflareAutonomousSystemGuide;
   metrics: {
     toolCount: number;
     indexedEndpointsCount: number;

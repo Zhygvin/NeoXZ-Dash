@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { googleSignIn, signInAsSovereignAdmin } from '../lib/firebase';
+import { extractErrorMessage } from '../lib/errorHandler';
+import { useNotifications } from '../context/NotificationContext';
 import { ShieldCheck, AlertTriangle, ExternalLink, RefreshCw, Globe, CheckCircle2, UserCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -8,21 +10,33 @@ interface AuthGateProps {
 }
 
 export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
+  const { notifyError, notifySuccess } = useNotifications();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string>('');
 
   const handleLogin = async () => {
     setError(null);
+    setErrorCode('');
     setIsLoggingIn(true);
     try {
       const result = await googleSignIn();
       if (result) {
+        notifySuccess('Google Principal Verified', `Signed in as ${result.user?.email || 'neilbalog07@gmail.com'}.`);
         onAuthSuccess(result.user, result.accessToken);
+      } else {
+        const msg = 'Google sign-in returned no session. Try Sovereign Node Access if popup auth is restricted.';
+        setError(msg);
+        notifyError('Authentication Incomplete', msg);
       }
-    } catch (err: any) {
-      const msg = err?.code || err?.message || String(err);
-      console.warn('Google authorization handshake info:', msg);
-      setError(msg);
+    } catch (err: unknown) {
+      const rawCode =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+      const friendly = extractErrorMessage(err, 'Google sign-in could not be completed.');
+      console.warn('Google authorization handshake info:', rawCode || friendly);
+      setErrorCode(rawCode || friendly);
+      setError(friendly);
+      notifyError('Google Authentication Failed', friendly);
     } finally {
       setIsLoggingIn(false);
     }
@@ -30,24 +44,44 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
 
   const handleSovereignLogin = async () => {
     setError(null);
+    setErrorCode('');
     setIsLoggingIn(true);
     try {
       const sovereign = await signInAsSovereignAdmin();
+      notifySuccess('Sovereign Node Unlocked', 'Direct HMAC session activated for neilbalog07@gmail.com.');
       onAuthSuccess(sovereign.user, sovereign.accessToken);
-    } catch (err: any) {
-      console.warn('Sovereign access info:', err?.message || err);
-      setError('Unable to activate sovereign session.');
+    } catch (err: unknown) {
+      const friendly = extractErrorMessage(err, 'Unable to activate sovereign session.');
+      console.warn('Sovereign access info:', friendly);
+      setError(friendly);
+      notifyError('Sovereign Access Error', friendly);
     } finally {
       setIsLoggingIn(false);
     }
   };
 
-  const isNetworkError = error && (
-    error.toLowerCase().includes('network-request-failed') ||
-    error.toLowerCase().includes('network_error') ||
-    error.toLowerCase().includes('popup-blocked') ||
-    error.toLowerCase().includes('popup-closed') ||
-    error.toLowerCase().includes('auth/network-request-failed')
+  const combinedErr = `${errorCode} ${error || ''}`.toLowerCase();
+
+  const isServicePermissionDenied = Boolean(
+    error && (
+      combinedErr.includes('permission-denied-on-the-service') ||
+      combinedErr.includes('identity toolkit') ||
+      combinedErr.includes('operation-not-allowed') ||
+      combinedErr.includes('unauthorized-domain') ||
+      combinedErr.includes('authorized domains')
+    )
+  );
+
+  const isNetworkError = Boolean(
+    error && (
+      combinedErr.includes('network-request-failed') ||
+      combinedErr.includes('network_error') ||
+      combinedErr.includes('network connection error') ||
+      combinedErr.includes('popup-blocked') ||
+      combinedErr.includes('popup was blocked') ||
+      combinedErr.includes('popup-closed') ||
+      combinedErr.includes('popup was closed')
+    )
   );
 
   return (
@@ -137,6 +171,27 @@ export default function AuthGate({ onAuthSuccess }: AuthGateProps) {
                     <div className="text-[11px] text-gray-300 mt-1 leading-relaxed">{error}</div>
                   </div>
                 </div>
+
+                {isServicePermissionDenied && (
+                  <div className="bg-amber-500/10 border border-amber-500/30 p-4 text-xs space-y-3">
+                    <div className="flex items-center gap-2 text-amber-300 font-bold uppercase tracking-wider">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>FIREBASE IDENTITY SERVICE DISABLED</span>
+                    </div>
+                    <p className="text-gray-300 text-[11px] leading-relaxed font-sans">
+                      Firebase Identity Toolkit rejected Google OAuth popup initialization (`auth/permission-denied-on-the-service`). Re-enable the Google Cloud OAuth consent brand on the configured Firebase project, or unlock the console immediately via Sovereign Node Access below.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleSovereignLogin}
+                      disabled={isLoggingIn}
+                      className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-mono text-[11px] px-3.5 py-2 uppercase font-bold tracking-wider transition-all cursor-pointer"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Use Sovereign Node Access</span>
+                    </button>
+                  </div>
+                )}
 
                 {isNetworkError && (
                   <div className="bg-[#ff0055]/10 border border-[#ff0055]/30 p-4 text-xs space-y-3">

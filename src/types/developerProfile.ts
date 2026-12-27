@@ -75,10 +75,31 @@ export interface CreatorCollaborationRecord {
   createdAt: string;
 }
 
+export interface BuilderPassportRecord {
+  passId: string;
+  title: string;
+  program: string;
+  year: number;
+  holderDisplayName: string;
+  boundPrincipalEmail: string;
+  boundVanityUrl: string;
+  wrappedUrl: string;
+  assetUrl: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  sha256Digest: string;
+  signatureVerified: boolean;
+  status: 'VERIFIED_INGESTED' | 'ASSET_MISSING';
+  ingestedAt: string;
+  lastVerifiedAt: string;
+}
+
 export interface DeveloperProfileStateResponse {
   profile: FounderDeveloperProfile;
   platforms: PlatformIntegrationNode[];
   collaborations: CreatorCollaborationRecord[];
+  builderPassport?: BuilderPassportRecord;
   summary: {
     totalPlatforms: number;
     synchronizedPlatforms: number;

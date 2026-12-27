@@ -53,7 +53,7 @@ interface CloudflareMcpTabProps {
   onNavigateToTab?: (tab: string) => void;
 }
 
-type CfSubView = 'domains' | 'schema' | 'search' | 'execute' | 'collaborate';
+type CfSubView = 'domains' | 'as-guide' | 'schema' | 'search' | 'execute' | 'collaborate';
 
 interface FirestoreCloudflareMcpSnapshotDoc {
   snapshotId: string;
@@ -132,7 +132,9 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
   const [domainInputUrl, setDomainInputUrl] = useState('https://neoxz-engineering-inc.pages.dev/');
   const [alternateForDomain, setAlternateForDomain] = useState('neoxz.com');
 
-  const [activeView, setActiveView] = useState<CfSubView>('domains');
+  const [activeView, setActiveView] = useState<CfSubView>('as-guide');
+  const [probingAsGuide, setProbingAsGuide] = useState(false);
+  const [asGuideNotice, setAsGuideNotice] = useState<string | null>(null);
 
   // Config state
   const [allowReadOnly, setAllowReadOnly] = useState(true);
@@ -660,6 +662,7 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
         {(
           [
             { id: 'domains', label: 'Cloudflare Domain Mesh & Propagation', icon: Globe },
+            { id: 'as-guide', label: 'AS & BGP Learning Guide', icon: Share2 },
             { id: 'schema', label: 'Code Mode Tools & Token Economics', icon: Code2 },
             { id: 'search', label: 'search() OpenAPI Explorer', icon: Search },
             { id: 'execute', label: 'execute() Safe Sandbox & Policy', icon: Play },
@@ -765,23 +768,30 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
             {state.domainMesh.ingestedDomains.map((dom) => (
               <div
                 key={dom.domainId}
-                className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-3"
+                className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4"
               >
                 <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
                       <span
-                        className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
+                        className={
                           dom.role === 'CLOUDFLARE_ALTERNATE_ACTIVE'
-                            ? 'bg-orange-500/15 border-orange-400/40 text-orange-300'
-                            : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                        }`}
+                            ? 'text-orange-300 font-semibold'
+                            : 'text-emerald-300 font-semibold'
+                        }
                       >
                         {dom.role === 'CLOUDFLARE_ALTERNATE_ACTIVE'
-                          ? 'CLOUDFLARE ALTERNATE LIVE'
-                          : 'PRIMARY GOING LIVE'}
+                          ? 'Cloudflare Alternate Live'
+                          : 'Primary Going Live'}
                       </span>
-                      <span className="text-xs font-mono text-slate-400">{dom.provider}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{dom.provider}</span>
+                      {dom.httpProtocol && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{dom.httpProtocol}</span>
+                        </>
+                      )}
                     </div>
                     <a
                       href={dom.url}
@@ -793,10 +803,12 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
                       <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     </a>
                     {dom.pageTitle && (
-                      <div className="text-xs text-slate-300 mt-0.5">Title: {dom.pageTitle}</div>
+                      <div className="text-xs text-slate-300 mt-1">
+                        Title: <span className="text-white font-medium">{dom.pageTitle}</span>
+                      </div>
                     )}
                   </div>
-                  <div className="text-right font-mono text-xs shrink-0">
+                  <div className="text-right font-mono text-xs shrink-0 tabular-nums">
                     <div
                       className={
                         dom.httpStatus && dom.httpStatus < 400
@@ -806,34 +818,103 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
                     >
                       {dom.httpStatus ? `HTTP ${dom.httpStatus}` : dom.status}
                     </div>
-                    <div className="text-slate-400 mt-0.5">{dom.latencyMs} ms</div>
+                    <div className="text-slate-400 mt-0.5">
+                      {dom.latencyMs} ms
+                      {dom.contentBytes > 0 ? ` · ${dom.contentBytes.toLocaleString()} B` : ''}
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-xs font-mono">
-                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
-                    <div className="text-slate-400 text-[11px]">DNS A Records</div>
-                    <div className="text-white mt-0.5 truncate">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs font-mono">
+                  <div className="py-1.5 border-b border-white/5">
+                    <div className="text-slate-400 text-[11px]">DNS A (IPv4)</div>
+                    <div className="text-white mt-0.5 truncate tabular-nums">
                       {dom.dnsARecords.length > 0 ? dom.dnsARecords.join(', ') : 'Pending resolve'}
                     </div>
                   </div>
-                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                  <div className="py-1.5 border-b border-white/5">
+                    <div className="text-slate-400 text-[11px]">DNS AAAA (IPv6)</div>
+                    <div className="text-white mt-0.5 truncate tabular-nums">
+                      {dom.dnsAaaaRecords?.length > 0 ? dom.dnsAaaaRecords.join(', ') : 'None / IPv4 Edge'}
+                    </div>
+                  </div>
+                  <div className="py-1.5 border-b border-white/5">
                     <div className="text-slate-400 text-[11px]">Cloudflare Edge / CF-RAY</div>
                     <div className="text-orange-300 mt-0.5 truncate">
                       {dom.cfRay || dom.serverHeader || 'cloudflare'}
                     </div>
                   </div>
-                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                  <div className="py-1.5 border-b border-white/5">
                     <div className="text-slate-400 text-[11px]">Paired / Alternate Target</div>
                     <div className="text-emerald-300 mt-0.5 truncate">{dom.alternateForDomain}</div>
                   </div>
-                  <div className="p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
-                    <div className="text-slate-400 text-[11px]">TLS &amp; Checksum</div>
-                    <div className="text-slate-200 mt-0.5 truncate">
-                      {dom.tlsActive ? 'TLS HTTPS' : 'DNS'} · {dom.sovereignChecksum.slice(0, 10)}
+                  <div className="py-1.5 border-b border-white/5 sm:col-span-2">
+                    <div className="text-slate-400 text-[11px]">TLS &amp; Payload SHA-256</div>
+                    <div className="text-slate-200 mt-0.5 truncate tabular-nums">
+                      {dom.tlsActive ? 'TLS HTTPS' : 'DNS'}
+                      {dom.contentSha256 ? ` · sha256:${dom.contentSha256.slice(0, 24)}...` : ''}
+                      {` · chk:${dom.sovereignChecksum.slice(0, 10)}`}
                     </div>
                   </div>
                 </div>
+
+                {dom.securityHeaders &&
+                  (dom.securityHeaders.cacheControl ||
+                    dom.securityHeaders.referrerPolicy ||
+                    dom.securityHeaders.xContentTypeOptions) && (
+                    <div className="pt-2 border-t border-white/10 space-y-1.5 text-xs font-mono">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400">
+                        Edge Security &amp; Cache Headers
+                      </div>
+                      <div className="text-slate-300 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                        {dom.securityHeaders.cacheControl && (
+                          <span>cache-control: {dom.securityHeaders.cacheControl}</span>
+                        )}
+                        {dom.securityHeaders.referrerPolicy && (
+                          <span>referrer-policy: {dom.securityHeaders.referrerPolicy}</span>
+                        )}
+                        {dom.securityHeaders.xContentTypeOptions && (
+                          <span>x-content-type-options: {dom.securityHeaders.xContentTypeOptions}</span>
+                        )}
+                        {dom.securityHeaders.accessControlAllowOrigin && (
+                          <span>acao: {dom.securityHeaders.accessControlAllowOrigin}</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                {dom.ingestedManifest && (
+                  <div className="pt-3 border-t border-white/10 space-y-2.5 text-xs font-mono">
+                    <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-orange-300">
+                      <span>Ingested Runtime Manifest</span>
+                      <span className="text-slate-400 normal-case">
+                        {dom.ingestedManifest.mountNodeId
+                          ? `Mount #${dom.ingestedManifest.mountNodeId}`
+                          : 'HTML Document'}
+                        {dom.ingestedManifest.tailwindCdnUrl ? ' · Tailwind CDN' : ''}
+                      </span>
+                    </div>
+
+                    {dom.ingestedManifest.importMapPackages.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[11px] text-slate-400">
+                          Import Map Modules ({dom.ingestedManifest.importMapPackages.length})
+                        </div>
+                        <div className="divide-y divide-white/5 border-t border-white/5">
+                          {dom.ingestedManifest.importMapPackages.map((pkg) => (
+                            <div
+                              key={`${pkg.name}-${pkg.specifier}`}
+                              className="py-1 flex items-center justify-between gap-3 text-[11px]"
+                            >
+                              <span className="text-white font-semibold truncate">{pkg.name}</span>
+                              <span className="text-slate-400 truncate text-right">{pkg.specifier}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1430,6 +1511,222 @@ export default function CloudflareMcpTab({ onNavigateToTab }: CloudflareMcpTabPr
           </div>
         </div>
       )}
+
+      {/* SUBVIEW: AUTONOMOUS SYSTEM (AS) & BGP LEARNING GUIDE */}
+      {activeView === 'as-guide' && state.autonomousSystemGuide && (() => {
+        const guide = state.autonomousSystemGuide;
+        const handleReprobeAsGuide = async () => {
+          setProbingAsGuide(true);
+          setAsGuideNotice(null);
+          try {
+            const resp = await fetch('/api/cloudflare-mcp/ingest-autonomous-system', {
+              method: 'POST',
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+              throw new Error(data.error || 'Failed to probe Cloudflare AS guide URL.');
+            }
+            if (data.state) setState(data.state);
+            setAsGuideNotice(
+              `Re-probed ${guide.sourceUrl} (HTTP ${data.guide.httpStatus ?? 'N/A'} · ${data.guide.sourceMode}).`
+            );
+          } catch (err: any) {
+            setAsGuideNotice(err?.message || 'Unable to re-probe source URL.');
+          } finally {
+            setProbingAsGuide(false);
+          }
+        };
+
+        return (
+          <div className="space-y-6">
+            <div className="bg-[#0d111a] border border-orange-500/30 rounded-xl p-6 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                    <span className="px-2 py-0.5 rounded bg-orange-500/15 border border-orange-400/30 text-orange-300 font-semibold">
+                      {guide.publisher}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-200">
+                      HTTP {guide.httpStatus ?? 'N/A'} · {guide.sourceMode}
+                    </span>
+                    {guide.cfMitigated && (
+                      <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">
+                        cf-mitigated: {guide.cfMitigated}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-xl font-semibold text-white">{guide.title}</h2>
+                  <p className="text-sm text-slate-300 max-w-3xl leading-relaxed">{guide.definition}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleReprobeAsGuide()}
+                    disabled={probingAsGuide}
+                    className="min-h-[40px] px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-mono font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${probingAsGuide ? 'animate-spin' : ''}`} />
+                    <span>{probingAsGuide ? 'Probing...' : 'Re-probe Source URL'}</span>
+                  </button>
+                  <a
+                    href={guide.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] px-4 py-2 rounded-lg bg-[#070a10] hover:bg-slate-800 border border-white/10 text-orange-300 text-xs font-mono inline-flex items-center gap-1.5"
+                  >
+                    <span>Open Article</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="bg-amber-950/30 border border-amber-500/20 rounded-lg px-4 py-2.5 text-xs font-mono text-amber-200 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <span>{guide.honestyDisclosure}</span>
+              </div>
+
+              {asGuideNotice && (
+                <div className="bg-emerald-950/30 border border-emerald-500/30 rounded-lg px-4 py-2 text-xs font-mono text-emerald-200">
+                  {asGuideNotice}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-[11px] font-mono text-slate-400">
+                <span className="break-all">Source: {guide.sourceUrl}</span>
+                <span>
+                  SHA-256: <span className="text-slate-200">{guide.sha256Digest.slice(0, 16)}...</span>
+                  {guide.cfRay ? ` · Ray: ${guide.cfRay}` : ''}
+                </span>
+              </div>
+            </div>
+
+            {/* ASN & Routing Protocols */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4">
+                <h3 className="text-sm font-semibold font-mono text-orange-300 uppercase">
+                  Autonomous System Numbers (ASNs)
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed">{guide.asnOverview}</p>
+                <div className="flex flex-wrap gap-2">
+                  {guide.asnBitFormats.map((fmt) => (
+                    <span
+                      key={fmt}
+                      className="text-[11px] font-mono px-2.5 py-1 rounded bg-[#070a10] border border-white/10 text-cyan-300"
+                    >
+                      {fmt}
+                    </span>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  {guide.asnExamples.map((ex) => (
+                    <div
+                      key={ex.asn}
+                      className="bg-[#070a10] border border-white/10 rounded-lg p-3 flex items-center justify-between gap-3 text-xs font-mono"
+                    >
+                      <div>
+                        <span className="text-white font-semibold">{ex.operator}</span>
+                        <span className="text-slate-400 block text-[11px] font-sans mt-0.5">{ex.role}</span>
+                      </div>
+                      <span className="px-2.5 py-1 rounded bg-orange-500/15 border border-orange-400/30 text-orange-300 shrink-0">
+                        {ex.asn}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4">
+                <h3 className="text-sm font-semibold font-mono text-cyan-300 uppercase">
+                  Inter-AS vs Intra-AS Routing
+                </h3>
+                <div className="space-y-3">
+                  {guide.routingProtocols.map((p) => (
+                    <div
+                      key={p.protocol}
+                      className="bg-[#070a10] border border-white/10 rounded-lg p-4 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                        <span className="text-white font-semibold">{p.protocol}</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+                          {p.scope}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">{p.role}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 3 Connection Types */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold font-mono text-white uppercase">
+                Three Autonomous System Connection Types
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {guide.connectionTypes.map((ct) => (
+                  <div
+                    key={ct.id}
+                    className="bg-[#0d111a] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 font-mono">
+                        <h4 className="text-base font-semibold text-white">{ct.name}</h4>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded border ${
+                            ct.allowsThirdPartyTransit
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                              : 'bg-slate-800 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {ct.allowsThirdPartyTransit ? 'TRANSIT ENABLED' : 'NO TRANSIT'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-mono text-orange-300">{ct.upstreamConnections}</div>
+                      <p className="text-xs text-slate-300 leading-relaxed">{ct.summary}</p>
+                      <div className="text-[11px] text-slate-400">
+                        Typical: <span className="text-slate-200">{ct.typicalOperators}</span>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-white/10 text-[11px] font-mono text-cyan-300">
+                      {ct.resilienceNote}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* NEOXZ Architecture Alignment */}
+            <div className="bg-[#0d111a] border border-emerald-500/20 rounded-xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold font-mono text-emerald-300 uppercase flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>NEOXZ Architecture &amp; Do Not Sabotage Alignment</span>
+                </h3>
+                {onNavigateToTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToTab('bandwidth-enhance')}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-cyan-700/40 hover:bg-cyan-700/60 border border-cyan-400/30 text-cyan-200 text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Open Bandwidth Enhance</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <ul className="space-y-2 text-xs text-slate-300">
+                {guide.neoxzArchitectureAlignment.map((line, i) => (
+                  <li key={i} className="flex items-start gap-2 bg-[#070a10] border border-white/10 rounded-lg p-3">
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

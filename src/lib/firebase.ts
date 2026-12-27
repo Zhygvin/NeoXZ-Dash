@@ -11,7 +11,12 @@ import {
   onAuthStateChanged,
   User
 } from 'firebase/auth';
-import { initializeFirestore, getFirestore } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  getFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   AUTHORIZED_PRINCIPAL_EMAIL,
@@ -40,15 +45,51 @@ const databaseId =
   (firebaseConfig as any).firestoreDatabaseId || SOVEREIGN_FIRESTORE_DATABASE_ID;
 let dbInstance;
 try {
-  dbInstance = initializeFirestore(app, {
-    experimentalForceLongPolling: true,
-    experimentalLongPollingOptions: { timeoutSeconds: 8 },
-    ignoreUndefinedProperties: true,
-  }, databaseId);
+  // Use auto-detect long polling with default timeout (avoiding premature 8s abort < 10s health check)
+  // and multi-tab persistent cache so brief offline windows serve local data seamlessly.
+  dbInstance = initializeFirestore(
+    app,
+    {
+      experimentalAutoDetectLongPolling: true,
+      ignoreUndefinedProperties: true,
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    },
+    databaseId
+  );
 } catch (_) {
-  dbInstance = getFirestore(app, databaseId);
+  try {
+    dbInstance = initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        ignoreUndefinedProperties: true,
+      },
+      databaseId
+    );
+  } catch (__) {
+    dbInstance = getFirestore(app, databaseId);
+  }
 }
 export const db = dbInstance;
+
+export const isFirestoreTransientOfflineError = (error: unknown): boolean => {
+  if (!error) return false;
+  const code = typeof (error as { code?: unknown })?.code === 'string'
+    ? (error as { code: string }).code.toLowerCase()
+    : '';
+  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'failed-precondition' ||
+    message.includes('client is offline') ||
+    message.includes('could not reach cloud firestore backend') ||
+    message.includes('backend didn\'t respond') ||
+    message.includes('network-request-failed')
+  );
+};
 
 const provider = new GoogleAuthProvider();
 // Request the Google Workspace scopes configured for this application

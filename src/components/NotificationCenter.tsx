@@ -14,7 +14,10 @@ import {
   Send,
   Wifi,
   WifiOff,
-  RefreshCw
+  RefreshCw,
+  XCircle,
+  CheckCircle2,
+  Info
 } from 'lucide-react';
 import { NotificationCategory, AppNotification } from '../types/notifications';
 
@@ -62,8 +65,29 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNaviga
     }
   };
 
-  const getCategoryConfig = (cat: NotificationCategory) => {
-    switch (cat) {
+  const getCategoryConfig = (notif: AppNotification) => {
+    if (notif.severity === 'error') {
+      return {
+        icon: <XCircle className="w-4 h-4 text-rose-400" />,
+        bg: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        label: 'ERROR'
+      };
+    }
+    if (notif.severity === 'success') {
+      return {
+        icon: <CheckCircle2 className="w-4 h-4 text-emerald-400" />,
+        bg: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        label: 'SUCCESS'
+      };
+    }
+    if (notif.severity === 'info') {
+      return {
+        icon: <Info className="w-4 h-4 text-cyan-400" />,
+        bg: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+        label: 'INFO'
+      };
+    }
+    switch (notif.category) {
       case 'important_event':
         return {
           icon: <AlertTriangle className="w-4 h-4 text-amber-400" />,
@@ -283,7 +307,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onNaviga
               </div>
             ) : (
               filteredNotifications.map((n) => {
-                const config = getCategoryConfig(n.category);
+                const config = getCategoryConfig(n);
                 return (
                   <div
                     key={n.id}

@@ -34,6 +34,9 @@ import {
   exportSnapshotAsJsonFile,
   importSnapshotFromJson
 } from '../lib/stateSnapshotService';
+import { useNotifications } from '../context/NotificationContext';
+import { extractErrorMessage } from '../lib/errorHandler';
+import { validateJsonText, validateNonEmptyText } from '../lib/validation';
 
 interface StateSnapshotModalProps {
   isOpen: boolean;
@@ -50,6 +53,7 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
   onRestoreState,
   onShowToast
 }) => {
+  const { notifyError, notifySuccess } = useNotifications();
   const [activeTab, setActiveTab] = useState<'load' | 'save' | 'import'>('load');
   const [snapshots, setSnapshots] = useState<AppStateSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
@@ -98,8 +102,14 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
   };
 
   const handleSave = async (andExport: boolean = false) => {
-    if (!snapshotName.trim()) {
-      onShowToast('Please provide a name for your snapshot', 'error');
+    const nameCheck = validateNonEmptyText(snapshotName, {
+      fieldName: 'Snapshot name',
+      minLen: 2,
+      maxLen: 120,
+    });
+    if (!nameCheck.valid) {
+      onShowToast(nameCheck.error!, 'error');
+      notifyError('Validation Error', nameCheck.error!);
       return;
     }
 
@@ -126,9 +136,11 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
 
       await loadSnapshotsList();
       setActiveTab('load');
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Unknown error');
       console.error('Save snapshot failed:', err);
-      onShowToast(`Failed to save state: ${err.message || 'Unknown error'}`, 'error');
+      onShowToast(`Failed to save state: ${msg}`, 'error');
+      notifyError('Snapshot Save Failed', msg);
     } finally {
       setSaving(false);
     }
@@ -137,13 +149,17 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
   const handleRestore = async (snapshot: AppStateSnapshot) => {
     setRestoringId(snapshot.id);
     try {
-      const result = await restoreStateFromSnapshot(snapshot, onRestoreState);
+      await restoreStateFromSnapshot(snapshot, onRestoreState);
       setActiveSnapshotId(snapshot.id);
-      onShowToast(`State restored to "${snapshot.name}" (${snapshot.activeTab} tab active)!`, 'success');
+      const msg = `State restored to "${snapshot.name}" (${snapshot.activeTab} tab active)!`;
+      onShowToast(msg, 'success');
+      notifySuccess('State Restored', msg, snapshot.activeTab);
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Unable to restore snapshot.');
       console.error('Restore failed:', err);
-      onShowToast(`Failed to restore state: ${err.message}`, 'error');
+      onShowToast(`Failed to restore state: ${msg}`, 'error');
+      notifyError('Snapshot Restore Failed', msg);
     } finally {
       setRestoringId(null);
     }
@@ -158,8 +174,10 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
         setActiveSnapshotId(null);
       }
       onShowToast(`Snapshot "${name}" removed.`, 'info');
-    } catch (err: any) {
-      onShowToast(`Failed to delete snapshot: ${err.message}`, 'error');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Unable to delete snapshot.');
+      onShowToast(`Failed to delete snapshot: ${msg}`, 'error');
+      notifyError('Snapshot Delete Failed', msg);
     }
   };
 
@@ -167,13 +185,23 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = 'Snapshot JSON file exceeds the 5 MB limit.';
+      setImportError(msg);
+      notifyError('Invalid Snapshot File', msg);
+      setImportPreview(null);
+      return;
+    }
+
     setImportError(null);
     try {
       const parsed = await importSnapshotFromJson(file);
       setImportPreview(parsed);
       setImportJsonText(JSON.stringify(parsed, null, 2));
-    } catch (err: any) {
-      setImportError(`Invalid file format: ${err.message}`);
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Invalid snapshot file format.');
+      setImportError(msg);
+      notifyError('Snapshot Import Error', msg);
       setImportPreview(null);
     }
   };
@@ -185,16 +213,19 @@ export const StateSnapshotModal: React.FC<StateSnapshotModalProps> = ({
       setImportPreview(null);
       return;
     }
-    try {
-      const parsed = JSON.parse(text);
-      if (!parsed.clientState && !parsed.name) {
-        throw new Error('Missing clientState or name field.');
-      }
-      setImportPreview(parsed);
-    } catch (err: any) {
-      setImportError(`JSON syntax error: ${err.message}`);
+    const jsonCheck = validateJsonText<AppStateSnapshot>(text, 'Snapshot JSON');
+    if (!jsonCheck.valid || !jsonCheck.value) {
+      setImportError(jsonCheck.error || 'JSON syntax error.');
       setImportPreview(null);
+      return;
     }
+    const parsed = jsonCheck.value;
+    if (!parsed.clientState && !parsed.name) {
+      setImportError('Invalid snapshot payload: missing clientState or name field.');
+      setImportPreview(null);
+      return;
+    }
+    setImportPreview(parsed);
   };
 
   const handleApplyImport = async () => {

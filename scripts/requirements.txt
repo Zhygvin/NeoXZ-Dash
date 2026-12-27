@@ -1,0 +1,7 @@
+# Python dependencies for NEOXZ helper scripts and MCP server (scripts/*.py)
+# Install with: pip3 install -r scripts/requirements.txt
+# Or run scripts/neoxz_mcp_server.py isolated via: uv run --with "mcp[cli]" mcp run scripts/neoxz_mcp_server.py
+google-genai>=3.8.0
+mcp[cli]>=2.0.0
+google-auth>=2.0.0
+requests>=2.31.0

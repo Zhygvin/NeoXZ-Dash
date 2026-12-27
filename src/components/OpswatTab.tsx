@@ -205,7 +205,7 @@ export function OpswatTab({ token }: OpswatTabProps) {
   };
 
   const copyApiKey = () => {
-    navigator.clipboard.writeText('8ffcdf8158fb603d7999672e510e3e09');
+    navigator.clipboard.writeText(account?.apiKeyMasked || 'Managed securely in server environment (process.env.OPSWAT_API_KEY)');
     setCopiedKey(true);
     setTimeout(() => setCopiedKey(false), 2000);
   };

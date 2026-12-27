@@ -1,6 +1,8 @@
 import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { AppClientState, AppServerState, AppStateSnapshot } from '../types/snapshot';
+import { safeJsonParse, safeLocalStorageSet } from './errorHandler';
+import { validateJsonText } from './validation';
 
 const LOCAL_STORAGE_KEY = 'neoxz_app_snapshots';
 const LAST_ACTIVE_SNAPSHOT_KEY = 'neoxz_last_active_snapshot_id';
@@ -103,12 +105,11 @@ export async function saveSnapshot(snapshot: AppStateSnapshot, userId: string = 
   // 1. Save to LocalStorage for instant zero-latency restoration
   try {
     const existingStr = localStorage.getItem(LOCAL_STORAGE_KEY);
-    const existingList: AppStateSnapshot[] = existingStr ? JSON.parse(existingStr) : [];
-    const filtered = existingList.filter(s => s.id !== snapshot.id);
+    const existingList = safeJsonParse<AppStateSnapshot[]>(existingStr, []);
+    const filtered = Array.isArray(existingList) ? existingList.filter(s => s?.id !== snapshot.id) : [];
     filtered.unshift(snapshot);
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(filtered));
+    localSuccess = safeLocalStorageSet(LOCAL_STORAGE_KEY, filtered);
     localStorage.setItem(LAST_ACTIVE_SNAPSHOT_KEY, snapshot.id);
-    localSuccess = true;
   } catch (err) {
     console.warn('Local storage save failed:', err);
   }
@@ -154,10 +155,12 @@ export async function listAllSnapshots(): Promise<AppStateSnapshot[]> {
   try {
     const localStr = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (localStr) {
-      const list: AppStateSnapshot[] = JSON.parse(localStr);
-      list.forEach(s => {
-        snapshotMap.set(s.id, { ...s, source: 'local_storage' });
-      });
+      const list = safeJsonParse<AppStateSnapshot[]>(localStr, []);
+      if (Array.isArray(list)) {
+        list.forEach(s => {
+          if (s?.id) snapshotMap.set(s.id, { ...s, source: 'local_storage' });
+        });
+      }
     }
   } catch (err) {
     console.warn('Error reading local snapshots:', err);
@@ -271,9 +274,9 @@ export async function deleteSnapshot(snapshotId: string): Promise<boolean> {
   try {
     const localStr = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (localStr) {
-      const list: AppStateSnapshot[] = JSON.parse(localStr);
-      const filtered = list.filter(s => s.id !== snapshotId);
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(filtered));
+      const list = safeJsonParse<AppStateSnapshot[]>(localStr, []);
+      const filtered = Array.isArray(list) ? list.filter(s => s?.id !== snapshotId) : [];
+      safeLocalStorageSet(LOCAL_STORAGE_KEY, filtered);
       deletedAny = true;
     }
   } catch (err) {
@@ -333,7 +336,11 @@ export async function importSnapshotFromJson(fileOrContent: File | string): Prom
     text = await fileOrContent.text();
   }
 
-  const parsed = JSON.parse(text);
+  const jsonCheck = validateJsonText<Partial<AppStateSnapshot>>(text, 'Snapshot JSON');
+  if (!jsonCheck.valid || !jsonCheck.value) {
+    throw new Error(jsonCheck.error || 'Snapshot JSON is invalid.');
+  }
+  const parsed = jsonCheck.value;
 
   if (!parsed || !parsed.name || !parsed.clientState) {
     throw new Error('Invalid snapshot format: missing name or clientState payload.');

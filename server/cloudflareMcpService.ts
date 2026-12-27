@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import dns from 'dns/promises';
 import net from 'net';
 import type {
+  CloudflareAutonomousSystemGuide,
   CloudflareCodeModeConfig,
   CloudflareDomainMeshState,
   CloudflareDomainProbeStatus,
@@ -9,6 +10,9 @@ import type {
   CloudflareExecuteRunResult,
   CloudflareHttpMethod,
   CloudflareIngestedDomainRecord,
+  CloudflareIngestedManifestPackage,
+  CloudflareIngestedSecurityHeaders,
+  CloudflareIngestedSiteManifest,
   CloudflareMcpCollaborationRecord,
   CloudflareMcpStateResponse,
   CloudflareMcpToolDefinition,
@@ -756,9 +760,10 @@ const ALLOWED_NEOXZ_CLOUDFLARE_HOST_REGEX =
   /^(neoxz\.com|[a-z0-9-]+\.neoxz\.com|[a-z0-9-]+\.neoxz\.engineering|neoxz-engineering-inc\.pages\.dev|[a-z0-9-]+\.pages\.dev|[a-z0-9-]+\.web\.app|[a-z0-9-]+\.mintlify\.site)$/i;
 
 function normalizeAllowedDomainUrl(rawUrl: string): URL {
-  const candidate = rawUrl.trim().match(/^https?:\/\//i)
-    ? rawUrl.trim()
-    : `https://${rawUrl.trim()}`;
+  const cleaned = rawUrl.trim().replace(/^ingest\s*(?=https?:\/\/)/i, '');
+  const candidate = cleaned.match(/^https?:\/\//i)
+    ? cleaned
+    : `https://${cleaned}`;
   const parsed = new URL(candidate);
   if (parsed.protocol !== 'https:') {
     throw new Error('Only HTTPS endpoints are permitted for Cloudflare domain ingestion.');
@@ -798,8 +803,22 @@ let ingestedDomainsRegistry: CloudflareIngestedDomainRecord[] = [
     serverHeader: 'cloudflare',
     cfRay: null,
     pageTitle: 'SignaSovereign v4.2.1 - Cybersecured',
+    httpProtocol: 'HTTP/3 (h3)',
+    altSvc: 'h3=":443"; ma=86400',
+    contentType: 'text/html; charset=utf-8',
+    contentBytes: 0,
+    contentSha256: null,
     dnsARecords: [],
+    dnsAaaaRecords: [],
     dnsCnameRecords: [],
+    securityHeaders: {
+      accessControlAllowOrigin: null,
+      cacheControl: null,
+      referrerPolicy: null,
+      xContentTypeOptions: null,
+      strictTransportSecurity: null,
+    },
+    ingestedManifest: null,
     tlsActive: true,
     latencyMs: 0,
     status: 'ONLINE_CLOUDFLARE_EDGE',
@@ -818,8 +837,22 @@ let ingestedDomainsRegistry: CloudflareIngestedDomainRecord[] = [
     serverHeader: 'cloudflare',
     cfRay: null,
     pageTitle: null,
+    httpProtocol: null,
+    altSvc: null,
+    contentType: null,
+    contentBytes: 0,
+    contentSha256: null,
     dnsARecords: [],
+    dnsAaaaRecords: [],
     dnsCnameRecords: [],
+    securityHeaders: {
+      accessControlAllowOrigin: null,
+      cacheControl: null,
+      referrerPolicy: null,
+      xContentTypeOptions: null,
+      strictTransportSecurity: null,
+    },
+    ingestedManifest: null,
     tlsActive: true,
     latencyMs: 0,
     status: 'GOING_LIVE_DNS_ACTIVE',
@@ -960,7 +993,83 @@ let propagatedSitesRegistry: NeoxzSitePropagationTarget[] = [
     propagatedAt: initialMeshTs,
     attestationHash: computeChecksum(`neoxz-workato-apim|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
   },
+  {
+    siteId: 'neoxz-digital-financing',
+    siteName: 'Digital Financing Taskforce Intelligence Hub',
+    primaryUrl: 'https://digitalfinancingtaskforce.org/feed/',
+    alternateUrl: CLOUDFLARE_ALTERNATE_URL,
+    category: 'Security & Operations',
+    tabId: 'digital-financing',
+    propagationStatus: 'PROPAGATED',
+    primaryStatus: 'ONLINE',
+    alternateFailoverMode: 'CLOUDFLARE_PAGES_ALTERNATE',
+    propagatedAt: initialMeshTs,
+    attestationHash: computeChecksum(`neoxz-digital-financing|${CLOUDFLARE_ALTERNATE_URL}|${initialMeshTs}`),
+  },
 ];
+
+function parseSiteManifestSafely(
+  htmlText: string,
+  pageTitle: string | null,
+  extractedAt: string
+): CloudflareIngestedSiteManifest | null {
+  if (!htmlText) return null;
+
+  const mountMatch = htmlText.match(/<div[^>]+id=["']([a-zA-Z0-9_-]{1,32})["'][^>]*>/i);
+  const mountNodeId = mountMatch?.[1] || null;
+
+  const tailwindMatch = htmlText.match(/<script[^>]+src=["'](https:\/\/cdn\.tailwindcss\.com[^"']*)["']/i);
+  const tailwindCdnUrl = tailwindMatch?.[1]?.slice(0, 256) || null;
+
+  const googleFonts: string[] = [];
+  const fontRegex = /<link[^>]+href=["'](https:\/\/fonts\.googleapis\.com\/[^"']+)["']/gi;
+  let fontMatch: RegExpExecArray | null;
+  while ((fontMatch = fontRegex.exec(htmlText)) !== null && googleFonts.length < 6) {
+    googleFonts.push(fontMatch[1].slice(0, 256));
+  }
+
+  const importMapPackages: CloudflareIngestedManifestPackage[] = [];
+  const importMapMatch = htmlText.match(
+    /<script[^>]+type=["']importmap["'][^>]*>([\s\S]*?)<\/script>/i
+  );
+  if (importMapMatch?.[1]) {
+    try {
+      const parsedMap = JSON.parse(importMapMatch[1]);
+      if (parsedMap && typeof parsedMap.imports === 'object' && parsedMap.imports !== null) {
+        for (const [pkgName, specifier] of Object.entries(parsedMap.imports)) {
+          if (typeof pkgName === 'string' && typeof specifier === 'string' && importMapPackages.length < 24) {
+            importMapPackages.push({
+              name: pkgName.replace(/\/$/, '').slice(0, 96),
+              specifier: specifier.slice(0, 200),
+            });
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed importmap JSON
+    }
+  }
+
+  const themeColors: string[] = [];
+  const hexColorRegex = /#[0-9a-fA-F]{6}\b/g;
+  let colorMatch: RegExpExecArray | null;
+  while ((colorMatch = hexColorRegex.exec(htmlText)) !== null && themeColors.length < 12) {
+    const color = colorMatch[0].toLowerCase();
+    if (!themeColors.includes(color)) {
+      themeColors.push(color);
+    }
+  }
+
+  return {
+    appTitle: pageTitle,
+    mountNodeId,
+    tailwindCdnUrl,
+    googleFonts,
+    importMapPackages,
+    themeColors,
+    extractedAt,
+  };
+}
 
 async function probeSingleDomainLive(
   parsedUrl: URL,
@@ -972,12 +1081,19 @@ async function probeSingleDomainLive(
   const canonicalUrl = parsedUrl.toString();
 
   let dnsARecords: string[] = [];
+  let dnsAaaaRecords: string[] = [];
   let dnsCnameRecords: string[] = [];
 
   try {
     dnsARecords = await dns.resolve4(hostname);
   } catch {
     dnsARecords = [];
+  }
+
+  try {
+    dnsAaaaRecords = await dns.resolve6(hostname);
+  } catch {
+    dnsAaaaRecords = [];
   }
 
   try {
@@ -990,7 +1106,20 @@ async function probeSingleDomainLive(
   let serverHeader: string | null = null;
   let cfRay: string | null = null;
   let pageTitle: string | null = null;
+  let altSvc: string | null = null;
+  let httpProtocol: string | null = null;
+  let contentType: string | null = null;
+  let contentBytes = 0;
+  let contentSha256: string | null = null;
   let tlsActive = false;
+  let ingestedManifest: CloudflareIngestedSiteManifest | null = null;
+  const securityHeaders: CloudflareIngestedSecurityHeaders = {
+    accessControlAllowOrigin: null,
+    cacheControl: null,
+    referrerPolicy: null,
+    xContentTypeOptions: null,
+    strictTransportSecurity: null,
+  };
 
   try {
     const res = await fetch(canonicalUrl, {
@@ -1005,12 +1134,27 @@ async function probeSingleDomainLive(
     httpStatus = res.status;
     serverHeader = res.headers.get('server');
     cfRay = res.headers.get('cf-ray');
+    altSvc = res.headers.get('alt-svc');
+    contentType = res.headers.get('content-type');
+    httpProtocol = altSvc?.includes('h3') ? 'HTTP/3 (h3) + HTTP/2' : 'HTTP/2 (HTTPS)';
+    securityHeaders.accessControlAllowOrigin = res.headers.get('access-control-allow-origin');
+    securityHeaders.cacheControl = res.headers.get('cache-control');
+    securityHeaders.referrerPolicy = res.headers.get('referrer-policy');
+    securityHeaders.xContentTypeOptions = res.headers.get('x-content-type-options');
+    securityHeaders.strictTransportSecurity = res.headers.get('strict-transport-security');
     tlsActive = parsedUrl.protocol === 'https:';
-    const text = (await res.text()).slice(0, 16384);
-    const titleMatch = text.match(/<title[^>]*>([^<]+)<\/title>/i);
+
+    const rawText = (await res.text()).slice(0, 262144);
+    contentBytes = Buffer.byteLength(rawText, 'utf8');
+    contentSha256 = rawText
+      ? crypto.createHash('sha256').update(rawText).digest('hex')
+      : null;
+
+    const titleMatch = rawText.match(/<title[^>]*>([^<]+)<\/title>/i);
     if (titleMatch?.[1]) {
       pageTitle = titleMatch[1].trim().slice(0, 140);
     }
+    ingestedManifest = parseSiteManifestSafely(rawText, pageTitle, new Date().toISOString());
   } catch {
     httpStatus = null;
   }
@@ -1047,7 +1191,12 @@ async function probeSingleDomainLive(
   let status: CloudflareDomainProbeStatus = 'PROBE_FAILED';
   if (httpStatus && httpStatus >= 200 && httpStatus < 400) {
     status = 'ONLINE_CLOUDFLARE_EDGE';
-  } else if (dnsARecords.length > 0 || dnsCnameRecords.length > 0 || (httpStatus && httpStatus >= 400)) {
+  } else if (
+    dnsARecords.length > 0 ||
+    dnsAaaaRecords.length > 0 ||
+    dnsCnameRecords.length > 0 ||
+    (httpStatus && httpStatus >= 400)
+  ) {
     status = 'GOING_LIVE_DNS_ACTIVE';
   }
 
@@ -1070,15 +1219,23 @@ async function probeSingleDomainLive(
     serverHeader,
     cfRay,
     pageTitle,
+    httpProtocol,
+    altSvc,
+    contentType,
+    contentBytes,
+    contentSha256,
     dnsARecords,
+    dnsAaaaRecords,
     dnsCnameRecords,
+    securityHeaders,
+    ingestedManifest,
     tlsActive,
     latencyMs,
     status,
     cloudflareZonesApiMatched,
     ingestedAt: ingestedAtNow,
     sovereignChecksum: computeChecksum(
-      `${canonicalUrl}|${hostname}|${httpStatus ?? 'DNS'}|${dnsARecords.join(',')}|${ingestedAtNow}`
+      `${canonicalUrl}|${hostname}|${httpStatus ?? 'DNS'}|${dnsARecords.join(',')}|${dnsAaaaRecords.join(',')}|${contentSha256 ?? ''}|${ingestedAtNow}`
     ),
   };
 }
@@ -1191,6 +1348,157 @@ export function recordCloudflareMcpCollaboration(record: CloudflareMcpCollaborat
   }
 }
 
+const CLOUDFLARE_AS_GUIDE_URL =
+  'https://www.cloudflare.com/learning/network-layer/what-is-an-autonomous-system/';
+
+const initialAsIngestedAt = new Date().toISOString();
+
+let autonomousSystemGuideState: CloudflareAutonomousSystemGuide = {
+  sourceUrl: CLOUDFLARE_AS_GUIDE_URL,
+  title: 'What is an autonomous system? | Autonomous system definition',
+  category: 'Network Layer · BGP & Routing',
+  publisher: 'Cloudflare Learning Center',
+  sourceMode: 'HTTP_CHALLENGE_REFERENCE_GROUNDED',
+  httpStatus: 403,
+  cfMitigated: 'challenge',
+  cfRay: 'a6c346b64d3b3907',
+  definition:
+    'An Autonomous System (AS) is a large network or group of networks controlled by a single administrative entity (such as an ISP, large enterprise, or university) that presents a unified routing policy to the rest of the Internet.',
+  asnOverview:
+    'Every AS requires a globally unique Autonomous System Number (ASN) assigned by IANA or Regional Internet Registries (RIRs) so routers across the Internet can identify networks and exchange reachability data.',
+  asnBitFormats: ['16-bit integer ASNs (original standard)', '32-bit integer ASNs (expanded global space)'],
+  asnExamples: [
+    { operator: 'Cloudflare', asn: 'AS13335', role: 'Global anycast edge, DNS, CDN & security network' },
+    { operator: 'Google', asn: 'AS15169', role: 'Global cloud backbone, Workspace & services network' },
+  ],
+  routingProtocols: [
+    {
+      protocol: 'BGP (Border Gateway Protocol)',
+      scope: 'Exterior (Inter-AS)',
+      role: 'Standardized protocol used between different Autonomous Systems to advertise reachability and select optimal cross-Internet paths.',
+    },
+    {
+      protocol: 'IGP (Interior Gateway Protocol)',
+      scope: 'Interior (Intra-AS)',
+      role: 'Used inside a single Autonomous System to route traffic among its internal networks and routers.',
+    },
+  ],
+  connectionTypes: [
+    {
+      id: 'stub',
+      name: 'Stub AS',
+      upstreamConnections: '1 upstream AS',
+      allowsThirdPartyTransit: false,
+      typicalOperators: 'Small businesses, single corporate sites, institutions',
+      summary: 'Connects to only one other AS and sends/receives traffic strictly for its own internal users or services.',
+      resilienceNote: 'Single upstream path — no routing failover if that single upstream AS stalls.',
+    },
+    {
+      id: 'multihomed',
+      name: 'Multihomed AS',
+      upstreamConnections: '2+ upstream ASes',
+      allowsThirdPartyTransit: false,
+      typicalOperators: 'Enterprises, multi-cloud platforms, resilient institutions',
+      summary: 'Connects to two or more upstream ASes for redundancy, load balancing, and fault tolerance without carrying third-party transit traffic.',
+      resilienceNote: 'Matches resilient multi-path connectivity without acting as a public backbone.',
+    },
+    {
+      id: 'transit',
+      name: 'Transit AS',
+      upstreamConnections: 'Multiple peer & customer ASes',
+      allowsThirdPartyTransit: true,
+      typicalOperators: 'Major ISPs, telecom carriers, Tier-1 backbone providers',
+      summary: 'Connects multiple ASes and explicitly forwards traffic on behalf of external networks across the Internet backbone.',
+      resilienceNote: 'Provides global path reachability for stub and multihomed networks.',
+    },
+  ],
+  neoxzArchitectureAlignment: [
+    'Maps directly to Bandwidth_Connection_Enhance.NeoXZ.EI Method 4 (Self-Healing Multi-Cloud Connectivity) — multiple independent paths avoid single-point stalls.',
+    'Aligns conceptually with neoxz.com (primary) + neoxz-engineering-inc.pages.dev (Cloudflare Pages alternate failover on AS13335 edge).',
+    'Does not claim custom NeoXZ ASN ownership or live BGP throughput measurements; metrics require real Analyzer measurement first.',
+  ],
+  honestyDisclosure:
+    'Direct automated HTTP fetch returned HTTP 403 (cf-mitigated: challenge). Concepts are grounded via web-search reference against cloudflare.com rather than claiming a raw HTTP 200 HTML scrape.',
+  sha256Digest: crypto
+    .createHash('sha256')
+    .update(`${CLOUDFLARE_AS_GUIDE_URL}|AS13335|AS15169|BGP|IGP|stub|multihomed|transit`)
+    .digest('hex'),
+  ingestedAt: initialAsIngestedAt,
+  lastProbedAt: initialAsIngestedAt,
+};
+
+export function getCloudflareAutonomousSystemGuide(): CloudflareAutonomousSystemGuide {
+  return {
+    ...autonomousSystemGuideState,
+    asnBitFormats: [...autonomousSystemGuideState.asnBitFormats],
+    asnExamples: autonomousSystemGuideState.asnExamples.map((e) => ({ ...e })),
+    routingProtocols: autonomousSystemGuideState.routingProtocols.map((p) => ({ ...p })),
+    connectionTypes: autonomousSystemGuideState.connectionTypes.map((t) => ({ ...t })),
+    neoxzArchitectureAlignment: [...autonomousSystemGuideState.neoxzArchitectureAlignment],
+  };
+}
+
+export async function ingestCloudflareAutonomousSystemGuide(): Promise<{
+  guide: CloudflareAutonomousSystemGuide;
+  state: CloudflareMcpStateResponse;
+}> {
+  const probedAt = new Date().toISOString();
+  let httpStatus: number | null = autonomousSystemGuideState.httpStatus;
+  let cfMitigated: string | null = autonomousSystemGuideState.cfMitigated;
+  let cfRay: string | null = autonomousSystemGuideState.cfRay;
+  let sourceMode: CloudflareAutonomousSystemGuide['sourceMode'] =
+    'HTTP_CHALLENGE_REFERENCE_GROUNDED';
+  let sha256Digest = autonomousSystemGuideState.sha256Digest;
+  let honestyDisclosure = autonomousSystemGuideState.honestyDisclosure;
+
+  try {
+    const resp = await fetch(CLOUDFLARE_AS_GUIDE_URL, {
+      method: 'GET',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        'User-Agent': 'NEOXZ-Sovereign-Learning-Ingestor/1.0',
+        Accept: 'text/html,application/xhtml+xml',
+      },
+    });
+    httpStatus = resp.status;
+    cfMitigated = resp.headers.get('cf-mitigated');
+    cfRay = resp.headers.get('cf-ray');
+    const body = await resp.text();
+    const bodyHash = crypto.createHash('sha256').update(body).digest('hex');
+
+    if (resp.ok && !cfMitigated) {
+      sourceMode = 'LIVE_HTML_FETCHED';
+      sha256Digest = bodyHash;
+      honestyDisclosure = `Live HTTP ${resp.status} fetched (${body.length} bytes) and hashed directly from cloudflare.com.`;
+    } else {
+      sourceMode = 'HTTP_CHALLENGE_REFERENCE_GROUNDED';
+      honestyDisclosure = `Direct automated HTTP fetch returned HTTP ${resp.status}${
+        cfMitigated ? ` (cf-mitigated: ${cfMitigated})` : ''
+      }. Reference brief preserved honestly without claiming raw HTML scrape.`;
+    }
+  } catch {
+    sourceMode = 'HTTP_CHALLENGE_REFERENCE_GROUNDED';
+    honestyDisclosure =
+      'Direct automated HTTP fetch was interrupted or challenged. Reference brief preserved honestly via cloudflare.com grounded summary.';
+  }
+
+  autonomousSystemGuideState = {
+    ...autonomousSystemGuideState,
+    sourceMode,
+    httpStatus,
+    cfMitigated,
+    cfRay,
+    sha256Digest,
+    honestyDisclosure,
+    lastProbedAt: probedAt,
+  };
+
+  return {
+    guide: getCloudflareAutonomousSystemGuide(),
+    state: getCloudflareMcpState(),
+  };
+}
+
 export function getCloudflareMcpState(): CloudflareMcpStateResponse {
   const preResolvedRefsTotal = INLINE_CLOUDFLARE_OPENAPI_ENDPOINTS.reduce(
     (acc, e) => acc + e.refsResolvedCount,
@@ -1214,6 +1522,7 @@ export function getCloudflareMcpState(): CloudflareMcpStateResponse {
     lastExecute: lastExecuteResult,
     collaborations: [...collaborationHistory],
     domainMesh: getCloudflareDomainMeshState(),
+    autonomousSystemGuide: getCloudflareAutonomousSystemGuide(),
     metrics: {
       toolCount: ingestedTools.length,
       indexedEndpointsCount: INLINE_CLOUDFLARE_OPENAPI_ENDPOINTS.length,

@@ -126,6 +126,7 @@
         "title": { "type": "string" },
         "message": { "type": "string" },
         "category": { "type": "string" },
+        "severity": { "type": "string", "enum": ["info", "success", "warning", "error"] },
         "read": { "type": "boolean" },
         "timestamp": { "type": "string", "format": "date-time" },
         "linkTab": { "type": "string" },
@@ -989,6 +990,48 @@
         "pickedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["selectionId", "fileId", "fileName", "mimeType", "viewPreset", "webViewLink", "sizeBytes", "isShared", "ownerEmail", "enforcedBy", "pickedAt"]
+    },
+    "dftFeedSnapshot": {
+      "title": "DftFeedSnapshot",
+      "description": "Immutable Digital Financing Taskforce RSS feed, simulation, and integration binding snapshot anchored to Sovereign Principal neilbalog07@gmail.com",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "feedUrl": { "type": "string", "maxLength": 256 },
+        "feedDigest": { "type": "string", "maxLength": 128 },
+        "sourceMode": { "type": "string", "enum": ["LOCAL_ATTACHMENT_VERIFIED", "LIVE_RSS_VERIFIED", "ATTACHMENT_AND_LIVE"] },
+        "articlesCount": { "type": "integer" },
+        "institutionsCount": { "type": "integer" },
+        "activeIntegrationsCount": { "type": "integer" },
+        "goldSpotUsdPerOz": { "type": "number" },
+        "iraAllocationUsd": { "type": "number" },
+        "iraBreakevenPriceIncreasePct": { "type": "number" },
+        "melocCurrentLtvPct": { "type": "number" },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "capturedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["snapshotId", "feedUrl", "feedDigest", "sourceMode", "articlesCount", "institutionsCount", "activeIntegrationsCount", "goldSpotUsdPerOz", "iraAllocationUsd", "iraBreakevenPriceIncreasePct", "melocCurrentLtvPct", "sovereignChecksum", "enforcedBy", "capturedAt"]
+    },
+    "dftCollaboration": {
+      "title": "DftCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen collaboration synthesis bridging Digital Financing Taskforce bullion/IRA research with NEOXZ platforms",
+      "type": "object",
+      "properties": {
+        "collabId": { "type": "string", "maxLength": 128 },
+        "focusArea": { "type": "string", "enum": ["bullion_treasury_integration", "ira_fiduciary_compliance", "meloc_liquidity_modeling", "quant_precious_metals_alpha"] },
+        "prompt": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
+        "integrationActions": { "type": "array", "items": { "type": "string" } },
+        "riskAndComplianceControls": { "type": "array", "items": { "type": "string" } },
+        "treasuryAllocationInsights": { "type": "array", "items": { "type": "string" } },
+        "recommendedNextAction": { "type": "string", "maxLength": 1024 },
+        "model": { "type": "string", "maxLength": 64 },
+        "sovereignChecksum": { "type": "string", "maxLength": 128 },
+        "enforcedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["collabId", "focusArea", "prompt", "summary", "integrationActions", "riskAndComplianceControls", "treasuryAllocationInsights", "recommendedNextAction", "model", "sovereignChecksum", "enforcedBy", "createdAt"]
     }
   },
   "firestore": {
@@ -1191,6 +1234,14 @@
     "googlePickerSelections/{selectionId}": {
       "schema": "googlePickerSelection",
       "description": "Persisted Google Picker Drive file references bound to neilbalog07@gmail.com"
+    },
+    "dftFeedSnapshots/{snapshotId}": {
+      "schema": "dftFeedSnapshot",
+      "description": "Immutable Digital Financing Taskforce feed and simulator snapshots anchored to neilbalog07@gmail.com"
+    },
+    "dftCollaborations/{collabId}": {
+      "schema": "dftCollaboration",
+      "description": "Immutable Gemini 4 Hydrogen syntheses for Digital Financing Taskforce integration"
     }
   }
 }

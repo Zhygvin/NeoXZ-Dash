@@ -29,9 +29,17 @@ import {
   SkillInvocationResult,
   SkillCategory
 } from '../types/agentSkills';
+import {
+  JETBRAINS_SKILLS_SNAPSHOT,
+  type JetBrainsSkillsSourceSnapshot
+} from '../data/jetbrainsSkillsData';
 
 export const AgentSkillsTab: React.FC = () => {
-  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'runner' | 'sandbox' | 'mesh'>('catalog');
+  const [activeSubTab, setActiveSubTab] = useState<'catalog' | 'runner' | 'sandbox' | 'mesh' | 'jetbrains'>('catalog');
+  const [jetbrainsSource, setJetbrainsSource] = useState<JetBrainsSkillsSourceSnapshot>(JETBRAINS_SKILLS_SNAPSHOT);
+  const [jbSearch, setJbSearch] = useState<string>('');
+  const [jbRefreshing, setJbRefreshing] = useState<boolean>(false);
+  const [jbNotice, setJbNotice] = useState<string | null>(null);
   const [registryStatus, setRegistryStatus] = useState<AgentPluginRegistryStatus | null>(null);
   const [skills, setSkills] = useState<GoogleAgentSkill[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -75,11 +83,35 @@ export const AgentSkillsTab: React.FC = () => {
         const d = await invocationsRes.json();
         setInvocations(d.invocations);
       }
+      const jbRes = await fetch('/api/agent-skills/jetbrains');
+      if (jbRes.ok) {
+        const d = await jbRes.json();
+        if (d.source) setJetbrainsSource(d.source);
+      }
     } catch (err) {
       console.error('Failed to load agent skills data:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const refreshJetBrainsRepo = async () => {
+    setJbRefreshing(true);
+    setJbNotice(null);
+    try {
+      const res = await fetch('/api/agent-skills/jetbrains/refresh', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.source) {
+        setJetbrainsSource(data.source);
+        setJbNotice(data.message || 'Refreshed live from GitHub.');
+      } else {
+        setJbNotice(data.message || 'Live refresh failed; showing last verified snapshot.');
+      }
+    } catch {
+      setJbNotice('Unable to reach live refresh endpoint; showing last verified snapshot.');
+    } finally {
+      setJbRefreshing(false);
     }
   };
 
@@ -316,6 +348,22 @@ export const AgentSkillsTab: React.FC = () => {
         >
           <Network className="w-3.5 h-3.5 text-purple-300" />
           <span>Agent Gateway &amp; Multi-Agent Mesh</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('jetbrains')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+            activeSubTab === 'jetbrains'
+              ? 'bg-emerald-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+          <span>JetBrains Skills Repo ({jetbrainsSource.totalSkillDirectories})</span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/30 font-mono">
+            VERIFIED
+          </span>
         </button>
       </div>
 
@@ -721,6 +769,234 @@ export const AgentSkillsTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* SUB-TAB 5: JETBRAINS SKILL MANAGER & SKILL REPOSITORY */}
+      {/* ========================================================================= */}
+      {activeSubTab === 'jetbrains' && (() => {
+        const q = jbSearch.trim().toLowerCase();
+        const filteredSlugs = q
+          ? jetbrainsSource.allSkillSlugs.filter(s => s.toLowerCase().includes(q))
+          : jetbrainsSource.allSkillSlugs;
+
+        return (
+          <div className="space-y-6 text-left">
+            {/* Header Card */}
+            <div className="p-6 bg-slate-900 border border-emerald-500/30 rounded-2xl space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      HTTP {jetbrainsSource.sourceHttpStatus} VERIFIED SOURCE
+                    </span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                      Published Apr 28, 2026
+                    </span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+                      {jetbrainsSource.repositoryFullName} ({jetbrainsSource.defaultBranch})
+                    </span>
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-bold text-white">
+                    {jetbrainsSource.articleTitle}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
+                    JetBrains AI Assistant Skills Manager adds an IDE-wide layer to install verified skills once and reuse them across projects and supported agents, backed by the curated <code className="font-mono text-emerald-300">JetBrains/skills</code> repository.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={refreshJetBrainsRepo}
+                    disabled={jbRefreshing}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${jbRefreshing ? 'animate-spin' : ''}`} />
+                    <span>{jbRefreshing ? 'Refreshing...' : 'Refresh from GitHub'}</span>
+                  </button>
+                  <a
+                    href={jetbrainsSource.articleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Read Blog Post</span>
+                  </a>
+                  <a
+                    href={jetbrainsSource.repositoryUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold"
+                  >
+                    <FileCode className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Open Repo</span>
+                  </a>
+                </div>
+              </div>
+
+              {jbNotice && (
+                <div className="p-2.5 rounded-lg bg-slate-950 border border-emerald-500/30 text-xs text-emerald-300 font-mono">
+                  {jbNotice}
+                </div>
+              )}
+
+              {/* Verified GitHub Metrics */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-800 font-mono">
+                <div>
+                  <div className="text-[11px] text-slate-400">Skill Directories</div>
+                  <div className="text-xl font-bold text-emerald-400">{jetbrainsSource.totalSkillDirectories}</div>
+                  <div className="text-[10px] text-slate-400 font-sans">Verified root folders</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">GitHub Stars / Forks</div>
+                  <div className="text-xl font-bold text-white">
+                    {jetbrainsSource.stars} <span className="text-xs text-slate-400">/ {jetbrainsSource.forks}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-sans">Last push: {jetbrainsSource.lastPushedAt.slice(0, 10)}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">Google Workspace</div>
+                  <div className="text-xl font-bold text-cyan-400">{jetbrainsSource.gwsSkillCount}</div>
+                  <div className="text-[10px] text-slate-400 font-sans">gws-* automation skills</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-400">Kotlin / Spring</div>
+                  <div className="text-xl font-bold text-purple-400">{jetbrainsSource.kotlinSpringSkillCount}</div>
+                  <div className="text-[10px] text-slate-400 font-sans">Incl. AGP 9 &amp; Java→Kotlin</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Scopes + Security + Limitations */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="p-5 bg-slate-900 border border-slate-800 rounded-xl space-y-3">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-cyan-400" />
+                  <span>Installation Scopes</span>
+                </h3>
+                <div className="space-y-2.5">
+                  {jetbrainsSource.installScopes.map((item) => (
+                    <div key={item.scope} className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
+                      <div className="text-xs font-bold text-white">{item.scope}</div>
+                      <div className="text-[10px] font-mono text-cyan-300">{item.location}</div>
+                      <p className="text-[11px] text-slate-400 leading-snug">{item.purpose}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-5 bg-slate-900 border border-slate-800 rounded-xl space-y-3">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Repository Security Screening</span>
+                </h3>
+                <ul className="space-y-2 text-xs text-slate-300">
+                  {jetbrainsSource.securityScreening.map((s, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{s}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="p-5 bg-slate-900 border border-amber-500/30 rounded-xl space-y-3">
+                <h3 className="text-sm font-bold text-amber-200 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>Transparency &amp; Limitations</span>
+                </h3>
+                <ul className="space-y-2 text-xs text-slate-300 leading-snug">
+                  {jetbrainsSource.limitations.map((l, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <span className="text-amber-400 font-bold">•</span>
+                      <span>{l}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* Featured Skills */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-white">Featured &amp; NEOXZ-Aligned Skills</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {jetbrainsSource.featuredSkills.map((skill) => (
+                  <a
+                    key={skill.slug}
+                    href={skill.githubUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-4 bg-slate-900 hover:bg-slate-800/80 border border-slate-800 rounded-xl space-y-2 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800">
+                          {skill.category}
+                        </span>
+                        {skill.installedLocallyInWorkspace && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            INSTALLED
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm font-bold text-white">{skill.name}</div>
+                      <p className="text-xs text-slate-400 leading-relaxed">{skill.description}</p>
+                    </div>
+                    <div className="pt-2 text-[10px] font-mono text-cyan-300 flex items-center justify-between">
+                      <span>{skill.repoPath}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            {/* Full 130-Skill Directory */}
+            <div className="p-5 bg-slate-900 border border-slate-800 rounded-xl space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    Full Repository Directory ({filteredSlugs.length} / {jetbrainsSource.totalSkillDirectories})
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Verified root skill folders fetched from github.com/JetBrains/skills (last verified {new Date(jetbrainsSource.lastVerifiedAt).toLocaleString()}).
+                  </p>
+                </div>
+                <div className="relative min-w-[220px]">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+                  <input
+                    type="search"
+                    value={jbSearch}
+                    onChange={(e) => setJbSearch(e.target.value)}
+                    placeholder="Filter 130 JetBrains skills..."
+                    aria-label="Filter JetBrains skills"
+                    className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {filteredSlugs.map((slug) => (
+                  <a
+                    key={slug}
+                    href={`https://github.com/JetBrains/skills/tree/${jetbrainsSource.defaultBranch}/${slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-mono border transition-colors ${
+                      slug === 'modern-web-guidance'
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/40'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-cyan-500/50 hover:text-cyan-200'
+                    }`}
+                  >
+                    {slug}
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

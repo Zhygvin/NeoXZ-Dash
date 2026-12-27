@@ -23,6 +23,10 @@ import {
   USERCENTRICS_SDK_SNIPPETS
 } from "./src/data/usercentricsData";
 import {
+  JETBRAINS_SKILLS_SNAPSHOT,
+  type JetBrainsSkillsSourceSnapshot,
+} from "./src/data/jetbrainsSkillsData";
+import {
   INITIAL_GEMINA_CONFIG,
   INITIAL_GEMINA_FOLDERS,
   INITIAL_GEMINA_DOCUMENTS,
@@ -155,7 +159,9 @@ import {
 } from "./server/aerodynamicsService";
 import { registerCloudSqlRoutes } from "./server/sqlRoutes";
 import {
+  getBuilderPassportState,
   getDeveloperProfileState,
+  ingestBuilderPassport,
   ingestFounderDeveloperProfile,
   recordDeveloperProfileCollaboration,
   syncAllPlatformBindings,
@@ -193,6 +199,7 @@ import {
 } from "./server/cloudRunMcpService";
 import type { CloudRunMcpCollabFocus } from "./src/types/cloudRunMcp";
 import {
+  deployDoNotSabotageSkill,
   getDoNotSabotageState,
   ingestDoNotSabotageSkill,
   inspectPromptForSabotageVectors,
@@ -201,9 +208,20 @@ import {
   runDoNotSabotageAudit,
   runRecalibrationVerificationV1,
 } from "./server/doNotSabotageService";
+import {
+  decideEnhancementCycle,
+  getBandwidthEnhanceState,
+  ingestAndVerifyBandwidthEnhanceSkill,
+  recordBandwidthBaseline,
+  remeasureEnhancementCycle,
+  setFounderOverride,
+  startEnhancementCycle,
+} from "./server/bandwidthEnhanceService";
 import type { DoNotSabotageCollabFocus } from "./src/types/doNotSabotage";
 import {
+  getCloudflareAutonomousSystemGuide,
   getCloudflareMcpState,
+  ingestCloudflareAutonomousSystemGuide,
   ingestCloudflareDomain,
   ingestCloudflareMcpSchema,
   propagateCloudflareAlternateDomain,
@@ -213,6 +231,23 @@ import {
   updateCloudflareMcpConfig,
 } from "./server/cloudflareMcpService";
 import type { CloudflareMcpCollabFocus } from "./src/types/cloudflareMcp";
+import {
+  addDictSgfWfpItem,
+  deleteDictSgfWfpItem,
+  getDictSgfState,
+  probeDictSgfLinks,
+  updateDictSgfApplicant,
+  updateDictSgfDocumentStatus,
+} from "./server/dictSgfService";
+import type { DictSgfDocumentStatus } from "./src/types/dictSgf";
+import {
+  cancelInvoice,
+  createCustomOffer,
+  createMonetizationInvoice,
+  deleteCustomOffer,
+  getMonetizationState,
+  markInvoicePaid,
+} from "./server/monetizationService";
 import {
   getAndroidCliState,
   ingestAndroidCliReference,
@@ -252,15 +287,68 @@ import {
   recordOasCollaboration,
 } from "./server/oasService";
 import type { OasCollabFocus } from "./src/types/oasSpec";
+import {
+  getDigitalFinancingState,
+  ingestDigitalFinancingFeed,
+  recordDigitalFinancingCollaboration,
+  syncAllDigitalFinancingIntegrations,
+  toggleDigitalFinancingIntegration,
+  updateDigitalFinancingSimConfig,
+} from "./server/digitalFinancingService";
+import type { DigitalFinancingCollabFocus } from "./src/types/digitalFinancing";
+import {
+  deployAgencyAgentsSkill,
+  getAgencyAgentsState,
+  ingestAgencyAgentsSkill,
+  decomposeTaskIntoPackets,
+  recordAgencyCollaboration,
+  calibrateAgencyAgents,
+  AGENCY_DISCIPLINES,
+  SPECIALIST_ROLES,
+} from "./server/agencyAgentsService";
+import {
+  CONNECTED_MCP_SERVERS,
+  MCP_RESOURCES_REGISTRY,
+  listMcpResources,
+  readMcpResource,
+} from "./server/mcpResourcesService";
+import {
+  INGESTED_WEB_TOOLS,
+  PRE_INDEXED_ALTERNATIVES,
+  checkCredentialPwned,
+  checkWaybackAvailability,
+  generateCodeCardSvg,
+} from "./server/webToolsService";
 
 const app = express();
 app.disable("x-powered-by");
 const cliPortIdx = process.argv.indexOf("--port");
-const cliPort = cliPortIdx >= 0 ? Number(process.argv[cliPortIdx + 1]) : NaN;
+const cliPortEqArg = process.argv.find((arg) => arg.startsWith("--port="));
+const cliPort = cliPortIdx >= 0
+  ? Number(process.argv[cliPortIdx + 1])
+  : cliPortEqArg
+    ? Number(cliPortEqArg.slice("--port=".length))
+    : NaN;
 const envPort = Number(process.env.PORT);
+// In development, the AI Studio preview proxy (nginx) listens on 8080 and forwards to localhost:3000.
+const resolvedEnvPort =
+  process.env.NODE_ENV !== "production" && envPort === 8080
+    ? 3000
+    : Number.isFinite(envPort) && envPort > 0
+      ? envPort
+      : 3000;
 const PORT =
   (Number.isFinite(cliPort) && cliPort > 0 ? cliPort : undefined) ??
-  (process.env.NODE_ENV === "production" && Number.isFinite(envPort) && envPort > 0 ? envPort : 3000);
+  resolvedEnvPort;
+const cliHostIdx = process.argv.indexOf("--host");
+const cliHostEqArg = process.argv.find((arg) => arg.startsWith("--host="));
+const HOST =
+  (cliHostIdx >= 0 && process.argv[cliHostIdx + 1] && !process.argv[cliHostIdx + 1].startsWith("-")
+    ? process.argv[cliHostIdx + 1]
+    : undefined) ??
+  (cliHostEqArg ? cliHostEqArg.slice("--host=".length) : undefined) ??
+  process.env.HOST ??
+  "0.0.0.0";
 const execFilePromise = promisify(execFile);
 
 // Real metrics state
@@ -417,10 +505,29 @@ app.get("/api/health", (req, res) => {
       "OpenAPI Specification v3.2.1 (OAI/OpenAPI-Specification PR #5549 | Commit 9899029 | NEOXZ OpenAPI 3.2.1 Contract)",
       "Android CLI Plugin Marketplace (android/android-cli-plugin -> android-cli@android-cli-plugin v1.1.16919734 | .agents/skills/android-cli/SKILL.md)",
       "Real-Time WebSocket Notification Hub (/ws/notifications | Server-Authoritative Push & Multi-Tab Sync | neilbalog07@gmail.com)",
-      "Cloudflare Pages Domain Mesh (https://neoxz-engineering-inc.pages.dev/ active Cloudflare alternate to neoxz.com going live)",
+      "Cloudflare Pages Domain Mesh (https://neoxz-engineering-inc.pages.dev/ — SignaSovereign v4.2.1 active Cloudflare alternate to neoxz.com going live)",
+      "Digital Financing Taskforce Intelligence Feed (digitalfinancingtaskforce.org/feed/ | Gold IRA, BullionVault, Battle Bank MELOC & Gemini 4 Collaboration | neilbalog07@gmail.com)",
+      "Agency Agents Multi-Role Orchestrator (msitarzewski/agency-agents | 10 Disciplines | 20 Specialist Roles | neilbalog07@gmail.com)",
+      "JetBrains Skill Manager & Skill Repository (github.com/JetBrains/skills | 130 Verified Skills | blog.jetbrains.com/ai/2026/04/skill-manager-and-skill-repository/)",
+      "Google Developer Knowledge MCP Server SDK Reference (https://developerknowledge.googleapis.com/mcp | Streamable HTTP | Python mcp>=2 & TS @modelcontextprotocol/sdk | search_documents, get_documents, answer_query)",
+      "Google Cloud SDK Startup Reference (gcloud alpha topic startup | Python 3.11-3.15 | CLOUDSDK_CORE_PROJECT=neoxz-core-alpha-v16-pro | CLOUDSDK_PYTHON / CLOUDSDK_GSUTIL_PYTHON / CLOUDSDK_BQ_PYTHON)",
+      "NEOXZ Python MCP Server (mcp[cli] 2.4.1 MCPServer | scripts/neoxz_mcp_server.py | uv run --with \"mcp[cli]\" mcp run ... | Verified stdio)",
+      "Gemini Coding Agent Toolkit (gemini-api-docs-mcp.dev LIVE-verified | .agents/skills/gemini-api-dev persistent | gemini-api CLI v0.8.0 installable on demand)",
+      "Elephant-Goldfish Model Plugin v0.2.0 (google/elephant-goldfish-model | Apache-2.0 | .agents/plugins/egm/ persistent — 9 skills, 10 agents; agy CLI ephemeral in sandbox)",
+      "Bazel Build & Test Documentation Reference (bazel.build | v9.4.0 | llms.txt index & registry.bazel.build | Reference only)",
+      "DDP Device Run Skill v1.0.3 (google/skills | .agents/skills/developer-device-platform-device-run/ persistent — 9 files; gcloud CLI ephemeral in sandbox)",
+      "Gemina MCP TypeScript Client (@modelcontextprotocol/client ^2.6.0 | scripts/gemina_mcp_client.ts | Requires GEMINA_API_KEY)",
+      "Founder Files — NE.B.RU (autobiography-truthful-narration v1.0 PDF at .agents/skills/autobiography-truthful-narration/ + VERIFIED 2025 badge record)",
+      "NEOXZ Autonomous Execution Skill (.agents/skills/neoxz-autonomous-execution/SKILL.md | Companion do-not-sabotage preserved)",
       "Firebase Firestore Sovereign Ledger"
     ],
     notificationsHub: getNotificationHubStatus(),
+    mcpRegistry: {
+      totalServers: CONNECTED_MCP_SERVERS.length,
+      totalResources: MCP_RESOURCES_REGISTRY.length,
+      connectedServers: CONNECTED_MCP_SERVERS.filter((s) => s.status === "CONNECTED").length,
+      readyServers: CONNECTED_MCP_SERVERS.filter((s) => s.status === "READY").length,
+    },
     timestamp: new Date().toISOString()
   });
 });
@@ -661,7 +768,22 @@ app.get("/api/maya/transactions", (req, res) => {
 });
 
 app.post("/api/maya/payment-link", async (req, res) => {
-  const { amount, reference } = req.body;
+  const { amount, reference } = req.body || {};
+  const numericAmount = amount === undefined ? 1000.0 : Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 10_000_000) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_PAYMENT_AMOUNT",
+      message: "Payment amount must be a positive finite number up to 10,000,000 PHP.",
+    });
+  }
+  if (reference !== undefined && (typeof reference !== "string" || reference.trim().length > 128)) {
+    return res.status(400).json({
+      success: false,
+      error: "INVALID_PAYMENT_REFERENCE",
+      message: "Payment reference must be a string of 128 characters or fewer.",
+    });
+  }
   
   // Use environment variables for Maya keys.
   const apiKey = process.env.MAYA_PUBLIC_KEY || process.env.MAYA_SECRET_KEY;
@@ -756,23 +878,81 @@ app.get("/api/billing/receipts/:id", (req, res) => {
 
 app.post("/api/billing/ingest", (req, res) => {
   try {
-    const { 
-      fileName, 
-      invoiceNumber, 
-      amount, 
-      currency, 
-      paidAt, 
-      merchant, 
-      gateway, 
-      category, 
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const {
+      fileName,
+      invoiceNumber,
+      amount,
+      currency,
+      paidAt,
+      merchant,
+      gateway,
+      category,
       description,
       imageData,
       payer,
-      payerEmail
-    } = req.body;
+      payerEmail,
+    } = body;
+
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1_000_000_000) {
+      return res.status(400).json({
+        success: false,
+        error: "VALIDATION_ERROR",
+        message: "Receipt amount must be a positive number greater than 0.",
+      });
+    }
+
+    const cleanInvoice = String(invoiceNumber ?? "").trim();
+    if (!cleanInvoice || cleanInvoice.length < 3 || cleanInvoice.length > 64 || !/^[A-Za-z0-9._:/-]+$/.test(cleanInvoice)) {
+      return res.status(400).json({
+        success: false,
+        error: "VALIDATION_ERROR",
+        message: "A valid invoice reference number (3-64 alphanumeric/symbol characters) is required.",
+      });
+    }
+
+    const cleanMerchant = String(merchant ?? "").trim();
+    if (!cleanMerchant || cleanMerchant.length > 160) {
+      return res.status(400).json({
+        success: false,
+        error: "VALIDATION_ERROR",
+        message: "Merchant or network name is required (max 160 characters).",
+      });
+    }
+
+    const allowedCurrencies = new Set(["PHP", "USD", "EUR", "SGD"]);
+    const cleanCurrency = String(currency || "PHP").trim().toUpperCase();
+    if (!allowedCurrencies.has(cleanCurrency)) {
+      return res.status(400).json({
+        success: false,
+        error: "VALIDATION_ERROR",
+        message: "Currency must be one of PHP, USD, EUR, or SGD.",
+      });
+    }
+
+    const cleanEmail = String(payerEmail || "neilbalog07@gmail.com").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        error: "VALIDATION_ERROR",
+        message: "Payer email must be a valid email address.",
+      });
+    }
+
+    if (imageData !== undefined && imageData !== null) {
+      if (typeof imageData !== "string" || imageData.length > 15_000_000) {
+        return res.status(400).json({
+          success: false,
+          error: "VALIDATION_ERROR",
+          message: "Attached receipt image/document exceeds maximum allowed payload size.",
+        });
+      }
+    }
 
     const newId = `REC-${Date.now().toString().slice(-8)}`;
-    const assignedHash = Array.from(newId + (fileName || 'receipt'))
+    const cleanFileName = String(fileName || `Receipt_${Date.now()}.png`).trim().slice(0, 180);
+    const assignedHash = Array.from(newId + cleanFileName)
       .map(c => c.charCodeAt(0).toString(16))
       .join('')
       .padEnd(64, '0')
@@ -780,23 +960,23 @@ app.post("/api/billing/ingest", (req, res) => {
 
     const newReceipt: BillingReceipt = {
       id: newId,
-      fileName: fileName || `Receipt_${Date.now()}.png`,
-      invoiceNumber: invoiceNumber || `INV-NEOXZ-${Date.now().toString().slice(-6)}`,
-      amount: Number(amount) || 0,
-      currency: currency || 'PHP',
-      paidAt: paidAt || new Date().toISOString(),
+      fileName: cleanFileName,
+      invoiceNumber: cleanInvoice,
+      amount: numericAmount,
+      currency: cleanCurrency,
+      paidAt: paidAt ? String(paidAt).slice(0, 64) : new Date().toISOString(),
       ingestedAt: new Date().toISOString(),
       status: 'VERIFIED_PAID',
-      payer: payer || 'NEOXZ Engineering Inc.',
-      payerEmail: payerEmail || 'neilbalog07@gmail.com',
-      merchant: merchant || 'Maya / HitPay Network Merchant',
-      gateway: gateway || 'Maya & HitPay DSS Gateway',
+      payer: String(payer || 'NEOXZ Engineering Inc.').trim().slice(0, 160),
+      payerEmail: cleanEmail,
+      merchant: cleanMerchant,
+      gateway: String(gateway || 'Maya & HitPay DSS Gateway').trim().slice(0, 160),
       dssHandshakeNode: 'DSS-NODE-0x81663091965.asia-southeast1',
       dssHash: assignedHash,
       complianceStatus: 'COMPLIANT',
-      category: category || 'General Billing Compliance',
-      description: description || 'Ingested payment receipt verified under DSS autonomous background protocol.',
-      imageData: imageData,
+      category: String(category || 'General Billing Compliance').trim().slice(0, 120),
+      description: String(description || 'Ingested payment receipt verified under DSS autonomous background protocol.').trim().slice(0, 1000),
+      imageData: typeof imageData === "string" ? imageData : undefined,
       complianceRequirements: {
         taxWithholding: true,
         secRegistration: true,
@@ -813,7 +993,7 @@ app.post("/api/billing/ingest", (req, res) => {
       type: `Receipt Ingested: ${newReceipt.fileName} (${newReceipt.currency} ${newReceipt.amount.toLocaleString()})`,
       status: 'Success',
       time: new Date().toISOString(),
-      user: payerEmail || 'neilbalog07@gmail.com'
+      user: cleanEmail
     });
 
     res.status(201).json({
@@ -822,16 +1002,33 @@ app.post("/api/billing/ingest", (req, res) => {
       receipt: newReceipt
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    console.error("Billing ingest error:", err);
+    res.status(500).json({
+      success: false,
+      error: "BILLING_INGEST_FAILED",
+      message: err?.message || "Failed to ingest billing receipt.",
+    });
   }
 });
 
 app.post("/api/billing/compliance-verify", (req, res) => {
-  const { receiptId } = req.body;
+  const receiptId = typeof req.body?.receiptId === "string" ? req.body.receiptId.trim() : "";
+  if (!receiptId) {
+    return res.status(400).json({
+      success: false,
+      error: "VALIDATION_ERROR",
+      message: "A valid receiptId is required for compliance verification.",
+    });
+  }
+
   const receipt = billingReceipts.find(r => r.id === receiptId);
 
   if (!receipt) {
-    return res.status(404).json({ error: "Receipt not found for compliance verification." });
+    return res.status(404).json({
+      success: false,
+      error: "RECEIPT_NOT_FOUND",
+      message: "Receipt not found for compliance verification.",
+    });
   }
 
   // Autonomous DSS handshake validation simulation
@@ -869,6 +1066,30 @@ app.get("/api/billing/compliance-export", (req, res) => {
   };
 
   res.json(exportPayload);
+});
+
+app.get("/api/billing/reconciliation-appeal", (req, res) => {
+  res.json({
+    accountEmail: "neilbalog07@gmail.com",
+    entity: "NEOXZ Engineering Inc.",
+    developerProfile: "g.dev/NEOXZ",
+    prepaidMethod: {
+      instrument: "Maya / HitPay Prepaid Debit & Pre-funded Capital",
+      status: "SETTLED_VERIFIED",
+      settledAmountPHP: 18500,
+      settledAmountUSD: 330,
+      referenceInvoice: "INV-NEOXZ-2026-0916-080102",
+      paidAt: "2026-09-16T08:01:02+08:00"
+    },
+    postpaidMethod: {
+      instrument: "Google Cloud Automated Postpaid Threshold Card",
+      status: "THRESHOLD_COLLISION_SUSPENDED",
+      collisionReason: "Automated billing threshold charge attempted against secondary postpaid card while advance prepaid capital was already settled in user e-wallet/profile.",
+      reconciliationStatus: "NET_ZERO_LIABILITY"
+    },
+    appealSummary: "Formal request to lift account suspension, offset pending threshold charges using settled advance funds, and designate the prepaid debit card as primary payment instrument for Cloud and Play.",
+    appealDate: new Date().toISOString()
+  });
 });
 
 // Jotform Autonomous App Builder & Ecosystem Collaboration Data
@@ -990,6 +1211,28 @@ const ecosystemIntegrations = [
     targetUrl: "https://www.business-software.com",
     identifierKey: "NEOXZ Core",
     description: "Verified enterprise software vendor listing for corporate compliance, procurement, and software assurance.",
+    lastHandshake: new Date().toISOString()
+  },
+  {
+    id: "int-cloudflare-pages",
+    name: "SignaSovereign v4.2.1 — Cloudflare Pages Edge",
+    service: "Cloudflare Pages Alternate Edge & ImportMap Web App",
+    category: "CLOUD_EDGE",
+    status: "ACTIVE",
+    targetUrl: "https://neoxz-engineering-inc.pages.dev/",
+    identifierKey: "neoxz-engineering-inc.pages.dev (alt: neoxz.com)",
+    description: "Ingested SignaSovereign v4.2.1 - Cybersecured Cloudflare Pages deployment serving React 19, @google/genai, and Tailwind over HTTP/3.",
+    lastHandshake: new Date().toISOString()
+  },
+  {
+    id: "int-digital-financing",
+    name: "Digital Financing Taskforce — Bullion & IRA Intelligence",
+    service: "RSS Feed Ingestion, Custodian Matrix & Gemini 4 Synthesis",
+    category: "TREASURY_INTELLIGENCE",
+    status: "ACTIVE",
+    targetUrl: "https://digitalfinancingtaskforce.org/feed/",
+    identifierKey: "digitalfinancingtaskforce.org/feed",
+    description: "Ingests structured precious metals research (Battle Bank MELOC, BullionVault vs Gold Avenue, Sprott Money, Goldco, Augusta, IRC 408(m)) across NEOXZ Quant & Treasury hubs.",
     lastHandshake: new Date().toISOString()
   }
 ];
@@ -4127,14 +4370,44 @@ let googleAgentSkillsCatalog = [
     name: "DoNotSabotage Anti-Degradation Guardrail",
     category: "Security & SecOps",
     description: "Anti-sabotage, non-degradation, and deterministic calibration skill enforcing real execution telemetry, SHA-256 skill integrity verification, and zero-mock policy compliance.",
-    repoPath: "./skills/do_not_sabotage",
-    installCommand: "cat skills/do_not_sabotage/SKILL.md",
+    repoPath: "./.agents/skills/do-not-sabotage",
+    installCommand: "npx skills add skills/do_not_sabotage --skill do_not_sabotage",
     documentationUrl: "https://agentskills.io/home",
     status: "ACTIVE_COLLABORATION",
     tags: ["DoNotSabotage", "Anti-Degradation", "Determinism", "Skill Integrity", "Recalibration"],
     executionSample: {
       input: "Review workspace guardrails, verify SKILL.md digest, and recalibrate non-degradation invariants.",
-      outputSummary: "Workspace audit calibrated: SHA-256 SKILL.md verified, deterministic execution timing active, single-principal Firestore locks enforced."
+      outputSummary: "Workspace audit calibrated: .agents/skills/do-not-sabotage/SKILL.md deployed, skills-lock.json pinned, SHA-256 verified, and deterministic timing active."
+    }
+  },
+  {
+    id: "bandwidth-connection-enhance",
+    name: "Bandwidth_Connection_Enhance.NeoXZ.EI",
+    category: "Performance & Telemetry",
+    description: "NeoXZ EI Tech Core bandwidth/connection enhancement skill enforcing Measure First, Enhance Second (depends on Bandwidth_connect_analyzer.NeoXZ.EI), zero invented baselines, single-bottleneck cycles, and same-condition re-measurement.",
+    repoPath: "./.agents/skills/bandwidth-connection-enhance",
+    installCommand: "npx skills add .agents/skills/bandwidth-connection-enhance --skill bandwidth-connection-enhance",
+    documentationUrl: "/assets/aistudio/2026_12_19_SKILL-Bandwidth-Connection-Enhance-NeoXZ-EI__2__4abaa98b.pdf",
+    status: "FOUNDER_ATTESTED",
+    tags: ["BandwidthEnhance", "NeoXZ", "MeasureFirst", "DoNotSabotage", "FounderAttested"],
+    executionSample: {
+      input: "Verify skill PDF digest and check whether a measured Analyzer baseline exists before enhancing.",
+      outputSummary: "No invented baseline. Enforces Rule 1: \"Not measured — cannot enhance yet\" until Analyzer numbers are recorded."
+    }
+  },
+  {
+    id: "agency-agents-orchestrator",
+    name: "Agency Agents Multi-Role Orchestrator",
+    category: "Solution Architecture & Multi-Agent",
+    description: "Select, coordinate, and quality-check specialist AI agents across 10 professional disciplines (Engineering, Security, Design, Quality, Growth, Business, etc.) inspired by msitarzewski/agency-agents.",
+    repoPath: "./.agents/skills/agency-agents-orchestrator",
+    installCommand: "npx skills add skills/agency-agents-orchestrator --skill agency-agents-orchestrator",
+    documentationUrl: "https://github.com/msitarzewski/agency-agents",
+    status: "ACTIVE_COLLABORATION",
+    tags: ["AgencyAgents", "Multi-Agent", "Orchestration", "Work Packets", "Specialist Teams"],
+    executionSample: {
+      input: "Assemble specialist team for zero-trust API deployment, Threat Modeling, UI design tokens, and QA verification.",
+      outputSummary: "Decomposed into atomic work packets across 4 disciplines: Architecture, AppSec, UX Systems, and QA Regression Shield."
     }
   }
 ];
@@ -4220,6 +4493,19 @@ app.post("/api/agent-skills/invoke", (req, res) => {
     telemetryLogs = audit.checks.map(
       (chk) => `[${chk.status}] ${chk.subsystem} (${chk.targetFile}): ${chk.score}% — ${chk.finding}`
     );
+  } else if (skill.id === "agency-agents-orchestrator") {
+    const decomp = decomposeTaskIntoPackets(effectivePrompt);
+    agentOutput =
+      `[AGENCY AGENTS MULTI-ROLE ORCHESTRATION]\n` +
+      `Task Objective: "${effectivePrompt}"\n` +
+      `Disciplines Mobilized (${decomp.selectedDisciplines.length}): ${decomp.selectedDisciplines.join(", ")}\n` +
+      `Specialist Roles Assigned (${decomp.selectedRoleIds.length}): ${decomp.selectedRoleIds.join(", ")}\n` +
+      `Work Packets Generated (${decomp.workPackets.length}):\n` +
+      decomp.workPackets.map(p => `  • [${p.packetId}] (${p.roleTitle}): ${p.scope} [Dependencies: ${p.dependencies.join(", ") || "None"}]`).join("\n") + "\n" +
+      `Operating Procedure: 7-step dependency routing active.`;
+    telemetryLogs = decomp.workPackets.map(
+      p => `[PACKET-${p.priority.toUpperCase()}] ${p.packetId} -> ${p.roleTitle} (${p.discipline}): ${p.expectedOutput}`
+    );
   } else {
     agentOutput =
       `[COLLABORATIVE EXECUTION: ${skill.name}]\n` +
@@ -4274,6 +4560,84 @@ app.post("/api/agent-skills/sync", (req, res) => {
     totalSkills: googleAgentSkillsCatalog.length,
     timestamp: new Date().toISOString()
   });
+});
+
+let jetbrainsSkillsState: JetBrainsSkillsSourceSnapshot = {
+  ...JETBRAINS_SKILLS_SNAPSHOT,
+  featuredSkills: JETBRAINS_SKILLS_SNAPSHOT.featuredSkills.map((s) => ({ ...s })),
+  allSkillSlugs: [...JETBRAINS_SKILLS_SNAPSHOT.allSkillSlugs],
+  securityScreening: [...JETBRAINS_SKILLS_SNAPSHOT.securityScreening],
+  installScopes: JETBRAINS_SKILLS_SNAPSHOT.installScopes.map((s) => ({ ...s })),
+  limitations: [...JETBRAINS_SKILLS_SNAPSHOT.limitations],
+};
+
+app.get("/api/agent-skills/jetbrains", (_req, res) => {
+  res.json({
+    success: true,
+    source: jetbrainsSkillsState,
+  });
+});
+
+app.post("/api/agent-skills/jetbrains/refresh", async (_req, res) => {
+  try {
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "NEOXZ-Admin-Dashboard/1.0",
+    };
+    const [repoRes, contentsRes] = await Promise.all([
+      fetch("https://api.github.com/repos/JetBrains/skills", {
+        headers,
+        signal: AbortSignal.timeout(8000),
+      }),
+      fetch("https://api.github.com/repos/JetBrains/skills/contents", {
+        headers,
+        signal: AbortSignal.timeout(8000),
+      }),
+    ]);
+
+    if (!repoRes.ok || !contentsRes.ok) {
+      return res.status(502).json({
+        success: false,
+        error: "GITHUB_UPSTREAM_ERROR",
+        message: `GitHub API returned HTTP ${repoRes.status} (repo) / HTTP ${contentsRes.status} (contents).`,
+      });
+    }
+
+    const repoData: any = await repoRes.json();
+    const contentsData: any = await contentsRes.json();
+    const skillDirs = Array.isArray(contentsData)
+      ? contentsData
+          .filter((item: any) => item?.type === "dir" && typeof item?.name === "string" && !item.name.startsWith("."))
+          .map((item: any) => item.name as string)
+          .sort((a: string, b: string) => a.localeCompare(b))
+      : jetbrainsSkillsState.allSkillSlugs;
+
+    jetbrainsSkillsState = {
+      ...jetbrainsSkillsState,
+      stars: typeof repoData?.stargazers_count === "number" ? repoData.stargazers_count : jetbrainsSkillsState.stars,
+      forks: typeof repoData?.forks_count === "number" ? repoData.forks_count : jetbrainsSkillsState.forks,
+      defaultBranch: typeof repoData?.default_branch === "string" ? repoData.default_branch : jetbrainsSkillsState.defaultBranch,
+      lastPushedAt: typeof repoData?.pushed_at === "string" ? repoData.pushed_at : jetbrainsSkillsState.lastPushedAt,
+      licenseSpdx: repoData?.license?.spdx_id ?? null,
+      totalSkillDirectories: skillDirs.length,
+      gwsSkillCount: skillDirs.filter((s: string) => s.startsWith("gws-")).length,
+      kotlinSpringSkillCount: skillDirs.filter((s: string) => s.includes("kotlin") || s.includes("spring")).length,
+      allSkillSlugs: skillDirs,
+      lastVerifiedAt: new Date().toISOString(),
+    };
+
+    return res.json({
+      success: true,
+      message: `Live-verified ${skillDirs.length} skill directories from https://github.com/JetBrains/skills.`,
+      source: jetbrainsSkillsState,
+    });
+  } catch (err: any) {
+    return res.status(502).json({
+      success: false,
+      error: "GITHUB_REFRESH_FAILED",
+      message: err?.message || "Failed to reach GitHub API.",
+    });
+  }
 });
 
 // ============================================================================
@@ -4727,6 +5091,113 @@ app.post("/api/atlassian/sync", (req, res) => {
     timestamp: new Date().toISOString()
   });
 });
+
+// ============================================================================
+// MODEL CONTEXT PROTOCOL (MCP) RESOURCE TOOLS FOR GEMINI CLI & SOVEREIGN CORE
+// Tools: list_mcp_resources (Search) & read_mcp_resource (Read)
+// ============================================================================
+
+app.get("/api/mcp/servers", (_req, res) => {
+  res.json({
+    success: true,
+    servers: CONNECTED_MCP_SERVERS,
+    totalServers: CONNECTED_MCP_SERVERS.length,
+  });
+});
+
+app.get("/api/mcp/resources", (req, res) => {
+  try {
+    const serverName = typeof req.query.serverName === 'string' ? req.query.serverName : undefined;
+    const result = listMcpResources({ serverName });
+    res.json({
+      success: true,
+      result,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message || "Failed to list MCP resources",
+    });
+  }
+});
+
+app.post("/api/mcp/resources/read", (req, res) => {
+  try {
+    const { uri } = req.body;
+    if (!uri) {
+      return res.status(400).json({ success: false, error: "Missing required parameter 'uri'" });
+    }
+    const result = readMcpResource({ uri });
+    res.json({
+      success: true,
+      result,
+    });
+  } catch (err: any) {
+    res.status(404).json({
+      success: false,
+      error: err.message || "Failed to read MCP resource",
+    });
+  }
+});
+
+// ============================================================================
+// WEB INTELLIGENCE & RESEARCH SIEVE UTILITIES (20 Ingested Tools)
+// Sieve: 12ft, Sci-Hub, LibGen, HIBP, Ray.so/Carbon, Photopea/Squoosh, AlternativeTo
+// ============================================================================
+
+app.get("/api/web-tools/catalog", (_req, res) => {
+  res.json({
+    success: true,
+    tools: INGESTED_WEB_TOOLS,
+    totalTools: INGESTED_WEB_TOOLS.length,
+    alternatives: PRE_INDEXED_ALTERNATIVES,
+  });
+});
+
+app.post("/api/web-tools/pwned-check", (req, res) => {
+  try {
+    const { identifier } = req.body;
+    if (!identifier) {
+      return res.status(400).json({ success: false, error: "Identifier (email or username) is required." });
+    }
+    const result = checkCredentialPwned(identifier);
+    res.json({
+      success: true,
+      result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/web-tools/wayback-check", async (req, res) => {
+  try {
+    const { url } = req.body;
+    if (!url) {
+      return res.status(400).json({ success: false, error: "URL is required." });
+    }
+    const result = await checkWaybackAvailability(url);
+    res.json({
+      success: true,
+      result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/web-tools/code-card", (req, res) => {
+  try {
+    const result = generateCodeCardSvg(req.body);
+    res.json({
+      success: true,
+      result,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 // ============================================================================
 // WORKATO APP GENIE & PROJECTS MONETIZATION ENGINE (https://app.trial.workato.com/?fid=projects)
@@ -5366,7 +5837,7 @@ app.post("/api/workspace/identities", (req, res) => {
 // ==========================================
 // OPSWAT METADEFENDER CLOUD INTEGRATION
 // ==========================================
-const OPSWAT_API_KEY = process.env.OPSWAT_API_KEY || "8ffcdf8158fb603d7999672e510e3e09";
+const OPSWAT_API_KEY = process.env.OPSWAT_API_KEY || "";
 const OPSWAT_ACCOUNT_EMAIL = process.env.OPSWAT_ACCOUNT_EMAIL || "neilbalog07@gmail.com";
 const OPSWAT_ACCOUNT_NICKNAME = process.env.OPSWAT_ACCOUNT_NICKNAME || "quiet_sun_5q5e7lvl";
 const OPSWAT_PORTAL_URL = "https://my.opswat.com/portal/metadefender-cloud";
@@ -8207,7 +8678,7 @@ app.delete("/api/state/snapshots/:id", (req, res) => {
 // Console: https://console.gemina.co/ | User: neilbalog07@gmail.com
 // MCP Server: https://api.gemina.co/api/v1/mcp/ [auth: oauth]
 // =========================================================================
-const GEMINA_API_KEY = process.env.GEMINA_API_KEY || "JapZUcPuB5v71xMEqqWNzWYT5bfaRcam";
+const GEMINA_API_KEY = process.env.GEMINA_API_KEY || "";
 
 let geminaConfig = {
   ...INITIAL_GEMINA_CONFIG,
@@ -10229,6 +10700,40 @@ app.get("/api/developer-profile/state", (req, res) => {
   });
 });
 
+app.get("/api/developer-profile/builder-passport", (_req, res) => {
+  res.json({
+    success: true,
+    passport: getBuilderPassportState(),
+  });
+});
+
+app.post("/api/developer-profile/builder-passport/ingest", (_req, res) => {
+  try {
+    const { passport, state } = ingestBuilderPassport();
+    events.push({
+      id: `EVT-PASS-${Date.now().toString().slice(-4)}`,
+      type: `AI Studio 2026 Builder Passport Ingested (${passport.holderDisplayName} · SHA ${passport.sha256Digest.slice(0, 12)})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Builder Passport Ingested",
+      message: `${passport.title} for ${passport.holderDisplayName} verified via SHA-256 (${passport.sha256Digest.slice(0, 12)}...).`,
+      category: "important_event",
+      linkTab: "founder-creator",
+      actionLabel: "View Pass",
+      source: "builder-passport",
+    });
+    res.json({ success: true, passport, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to verify and ingest AI Studio 2026 Builder Passport",
+    });
+  }
+});
+
 app.post("/api/developer-profile/ingest", async (req, res) => {
   try {
     const { vanityUrl, bio, specialties, displayName } = req.body || {};
@@ -12230,6 +12735,39 @@ app.post("/api/do-not-sabotage/ingest", (_req, res) => {
   }
 });
 
+app.post("/api/do-not-sabotage/deploy", (_req, res) => {
+  try {
+    const deployed = deployDoNotSabotageSkill();
+    events.push({
+      id: `EVT-DNS-DEP-${Date.now().toString().slice(-4)}`,
+      type: `Deployed skill do_not_sabotage -> ${deployed.deployment.deployedSkillPath} (lockfile pinned ${deployed.spec.sha256Digest.slice(0, 12)})`,
+      status: "Success",
+      time: deployed.deployment.deployedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "do_not_sabotage Skill Deployed",
+      message: `Ingested & deployed to ${deployed.deployment.deployedSkillPath} and pinned in ${deployed.deployment.lockfilePath} (${deployed.audit.metrics.calibrationScorePct}% calibrated).`,
+      category: "new_feature",
+      linkTab: "do-not-sabotage",
+      actionLabel: "Inspect Deployment",
+      source: "do-not-sabotage-deploy",
+    });
+    res.json({
+      success: true,
+      spec: deployed.spec,
+      deployment: deployed.deployment,
+      audit: deployed.audit,
+      state: deployed.state,
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to deploy do_not_sabotage skill.",
+    });
+  }
+});
+
 app.post("/api/do-not-sabotage/audit", (_req, res) => {
   try {
     const audit = runDoNotSabotageAudit();
@@ -12272,6 +12810,135 @@ app.post("/api/do-not-sabotage/recalibrate", (req, res) => {
     res.status(400).json({
       success: false,
       error: err?.message || "Invalid do_not_sabotage calibration policy.",
+    });
+  }
+});
+
+// ============================================================================
+// SKILL: Bandwidth_Connection_Enhance.NeoXZ.EI
+// Measure First, Enhance Second — Zero Invented Baselines & Full Audit Trail
+// ============================================================================
+
+app.get("/api/bandwidth-enhance/state", (_req, res) => {
+  res.json({
+    success: true,
+    ...getBandwidthEnhanceState(),
+  });
+});
+
+app.post("/api/bandwidth-enhance/ingest", (_req, res) => {
+  try {
+    const state = ingestAndVerifyBandwidthEnhanceSkill();
+    events.push({
+      id: `EVT-BWE-${Date.now().toString().slice(-4)}`,
+      type: `Ingested skill Bandwidth_Connection_Enhance.NeoXZ.EI (PDF SHA ${state.skill.sourcePdfSha256.slice(0, 12)})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Bandwidth Enhance Skill Ingested",
+      message: `Founder Attested PDF & SKILL.md verified (${state.skill.sourcePdfSha256.slice(0, 12)}...). Rule 1 active: Measure first, enhance second.`,
+      category: "important_event",
+      linkTab: "bandwidth-enhance",
+      actionLabel: "Open Skill",
+      source: "bandwidth-connection-enhance",
+    });
+    res.json({ success: true, ...state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to verify Bandwidth_Connection_Enhance.NeoXZ.EI skill.",
+    });
+  }
+});
+
+app.post("/api/bandwidth-enhance/override", (req, res) => {
+  const active = Boolean(req.body?.active);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason : undefined;
+  const state = setFounderOverride(active, reason);
+  events.push({
+    id: `EVT-BWE-OVR-${Date.now().toString().slice(-4)}`,
+    type: `Founder Override ${active ? "ENGAGED (Autonomy Halted)" : "RELEASED"} — Bandwidth Enhance`,
+    status: "Success",
+    time: new Date().toISOString(),
+    user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+  });
+  res.json({ success: true, ...state });
+});
+
+app.post("/api/bandwidth-enhance/baseline", (req, res) => {
+  try {
+    const { baseline, state } = recordBandwidthBaseline(req.body);
+    events.push({
+      id: `EVT-BWE-BSL-${Date.now().toString().slice(-4)}`,
+      type: `Recorded ${baseline.label} (${baseline.device} · ${baseline.networkType})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.status(201).json({ success: true, baseline, ...state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to record baseline measurement.",
+    });
+  }
+});
+
+app.post("/api/bandwidth-enhance/cycles", (req, res) => {
+  try {
+    const { cycle, state } = startEnhancementCycle(req.body);
+    events.push({
+      id: `EVT-BWE-CYC-${Date.now().toString().slice(-4)}`,
+      type: `Started ${cycle.versionLabel} (${cycle.methodTitle} -> ${cycle.bottleneckName})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.status(201).json({ success: true, cycle, ...state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Cannot start enhancement cycle.",
+    });
+  }
+});
+
+app.post("/api/bandwidth-enhance/cycles/:cycleId/remeasure", (req, res) => {
+  try {
+    const { cycle, state } = remeasureEnhancementCycle(req.params.cycleId, req.body);
+    events.push({
+      id: `EVT-BWE-RM-${Date.now().toString().slice(-4)}`,
+      type: `Re-measured ${cycle.versionLabel} (conditionMatch=${String(cycle.conditionMatched)})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, cycle, ...state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to record re-measurement.",
+    });
+  }
+});
+
+app.post("/api/bandwidth-enhance/cycles/:cycleId/decide", (req, res) => {
+  try {
+    const { cycle, state } = decideEnhancementCycle(req.params.cycleId, req.body);
+    events.push({
+      id: `EVT-BWE-DEC-${Date.now().toString().slice(-4)}`,
+      type: `${cycle.versionLabel} Decision: ${cycle.status}`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, cycle, ...state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to record decision.",
     });
   }
 });
@@ -12786,7 +13453,7 @@ app.post("/api/cloudflare-mcp/ingest-domain", async (req, res) => {
 
     emitServerNotification({
       title: "Cloudflare Domain Ingested & Propagated",
-      message: `${result.ingestedDomain.url} verified (${result.ingestedDomain.status}) and propagated across ${result.domainMesh.propagatedCount}/${result.domainMesh.totalSitesCount} NEOXZ sites as alternate to ${result.domainMesh.primaryDomain}.`,
+      message: `${result.ingestedDomain.url}${result.ingestedDomain.pageTitle ? ` (${result.ingestedDomain.pageTitle})` : ""} verified (${result.ingestedDomain.status}) and propagated across ${result.domainMesh.propagatedCount}/${result.domainMesh.totalSitesCount} NEOXZ sites as alternate to ${result.domainMesh.primaryDomain}.`,
       category: "important_event",
       linkTab: "cloudflare-mcp",
       actionLabel: "Inspect Domain Mesh",
@@ -12828,6 +13495,260 @@ app.post("/api/cloudflare-mcp/propagate-domain", (req, res) => {
     res.status(400).json({
       success: false,
       error: err?.message || "Failed to propagate alternate domain across NEOXZ sites.",
+    });
+  }
+});
+
+app.get("/api/cloudflare-mcp/autonomous-system", (_req, res) => {
+  res.json({
+    success: true,
+    guide: getCloudflareAutonomousSystemGuide(),
+  });
+});
+
+app.post("/api/cloudflare-mcp/ingest-autonomous-system", async (_req, res) => {
+  try {
+    const { guide, state } = await ingestCloudflareAutonomousSystemGuide();
+    events.push({
+      id: `EVT-CF-AS-${Date.now().toString().slice(-4)}`,
+      type: `Ingested Cloudflare AS/BGP Guide (${guide.sourceMode} · HTTP ${guide.httpStatus ?? "N/A"})`,
+      status: "Success",
+      time: guide.lastProbedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Cloudflare AS & BGP Guide Ingested",
+      message: `${guide.title} (${guide.sourceMode}, HTTP ${guide.httpStatus ?? "N/A"}) indexed in Cloudflare Code Mode hub.`,
+      category: "new_feature",
+      linkTab: "cloudflare-mcp",
+      actionLabel: "Open AS Guide",
+      source: "cloudflare-learning-ingest",
+    });
+    res.json({
+      success: true,
+      guide,
+      state,
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to ingest Cloudflare Autonomous System guide.",
+    });
+  }
+});
+
+// =========================================================================
+// DICT Startup Grant Fund (SGF) 2026 — Track B Application Hub
+// =========================================================================
+app.get("/api/dict-sgf/state", (_req, res) => {
+  res.json({
+    success: true,
+    state: getDictSgfState(),
+  });
+});
+
+app.post("/api/dict-sgf/probe-links", async (_req, res) => {
+  try {
+    const state = await probeDictSgfLinks();
+    events.push({
+      id: `EVT-SGF-PRB-${Date.now().toString().slice(-4)}`,
+      type: "Probed DICT SGF 2026 official submission, template, and guidelines links",
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to probe DICT SGF links.",
+    });
+  }
+});
+
+app.patch("/api/dict-sgf/applicant", (req, res) => {
+  try {
+    const state = updateDictSgfApplicant(req.body || {});
+    events.push({
+      id: `EVT-SGF-APP-${Date.now().toString().slice(-4)}`,
+      type: `Updated DICT SGF Track B applicant record (Submission=${state.applicant.submissionStatus})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    if (state.applicant.submissionStatus === "SUBMITTED_EXTERNALLY" && state.applicant.submissionReferenceId) {
+      emitServerNotification({
+        title: "DICT SGF Track B Filing Recorded",
+        message: `External Google Form reference ${state.applicant.submissionReferenceId} logged by Founder.`,
+        category: "new_feature",
+        linkTab: "dict-sgf",
+        actionLabel: "Open SGF Hub",
+        source: "dict-sgf-hub",
+      });
+    }
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to update DICT SGF applicant profile.",
+    });
+  }
+});
+
+app.patch("/api/dict-sgf/documents/:docId", (req, res) => {
+  try {
+    const status = String(req.body?.status || "") as DictSgfDocumentStatus;
+    const state = updateDictSgfDocumentStatus(req.params.docId, status);
+    events.push({
+      id: `EVT-SGF-DOC-${Date.now().toString().slice(-4)}`,
+      type: `Updated DICT SGF document ${req.params.docId} -> ${status}`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to update document status.",
+    });
+  }
+});
+
+app.post("/api/dict-sgf/wfp", (req, res) => {
+  try {
+    const state = addDictSgfWfpItem(req.body || {});
+    events.push({
+      id: `EVT-SGF-WFP-${Date.now().toString().slice(-4)}`,
+      type: `Added DICT SGF WFP line item (Total PHP ${state.wfpTotalPhp.toLocaleString("en-PH")})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to add WFP line item.",
+    });
+  }
+});
+
+app.delete("/api/dict-sgf/wfp/:itemId", (req, res) => {
+  try {
+    const state = deleteDictSgfWfpItem(req.params.itemId);
+    events.push({
+      id: `EVT-SGF-DEL-${Date.now().toString().slice(-4)}`,
+      type: `Removed DICT SGF WFP line item ${req.params.itemId}`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to remove WFP line item.",
+    });
+  }
+});
+
+// =========================================================================
+// Unified Project Monetization Hub
+// =========================================================================
+app.get("/api/monetization/state", (_req, res) => {
+  res.json({
+    success: true,
+    state: getMonetizationState(),
+  });
+});
+
+app.post("/api/monetization/offers", (req, res) => {
+  try {
+    const state = createCustomOffer(req.body || {});
+    events.push({
+      id: `EVT-MON-OFF-${Date.now().toString().slice(-4)}`,
+      type: `Created custom monetizable offer (${String(req.body?.title || "").slice(0, 60)})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to create offer.",
+    });
+  }
+});
+
+app.delete("/api/monetization/offers/:offerId", (req, res) => {
+  try {
+    const state = deleteCustomOffer(req.params.offerId);
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to delete offer.",
+    });
+  }
+});
+
+app.post("/api/monetization/invoices", async (req, res) => {
+  try {
+    const result = await createMonetizationInvoice(req.body || {});
+    events.push({
+      id: `EVT-MON-INV-${Date.now().toString().slice(-4)}`,
+      type: `Created invoice ${result.invoice.id} (${result.invoice.currency} ${result.invoice.amount}) via ${result.invoice.rail}`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to create invoice.",
+    });
+  }
+});
+
+app.post("/api/monetization/invoices/:invoiceId/mark-paid", (req, res) => {
+  try {
+    const ref = String(req.body?.externalPaymentRef || "");
+    const state = markInvoicePaid(req.params.invoiceId, ref);
+    events.push({
+      id: `EVT-MON-PAID-${Date.now().toString().slice(-4)}`,
+      type: `Verified payment received for ${req.params.invoiceId} (Ref: ${ref.slice(0, 40)})`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: `Payment Verified (${req.params.invoiceId})`,
+      message: `External settlement reference ${ref.slice(0, 40)} recorded in Monetization Hub.`,
+      category: "important_event",
+      linkTab: "monetize-projects",
+      actionLabel: "View Revenue",
+      source: "monetization-hub",
+    });
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to verify payment.",
+    });
+  }
+});
+
+app.post("/api/monetization/invoices/:invoiceId/cancel", (req, res) => {
+  try {
+    const state = cancelInvoice(req.params.invoiceId);
+    res.json({ success: true, state });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to cancel invoice.",
     });
   }
 });
@@ -13111,6 +14032,707 @@ app.post("/api/android-cli/collaborate", async (req, res) => {
   }
 });
 
+// =========================================================================
+// DIGITAL FINANCING TASKFORCE — INGEST · INTEGRATE · COLLABORATE
+// Structured RSS 2.0 Ingestion, Institutional Matrix, MELOC/IRA Sim & Gemini 4 Hydrogen
+// =========================================================================
+app.get("/api/digital-financing/state", (_req, res) => {
+  res.json({
+    success: true,
+    state: getDigitalFinancingState(),
+  });
+});
+
+app.post("/api/digital-financing/ingest", async (req, res) => {
+  try {
+    const attemptLiveFetch = req.body?.attemptLiveFetch !== false;
+    const result = await ingestDigitalFinancingFeed({ attemptLiveFetch });
+
+    events.push({
+      id: `EVT-DFT-ING-${Date.now().toString().slice(-4)}`,
+      type: `Digital Financing RSS Ingestion (${result.sourceMode})`,
+      status: "Success",
+      time: result.state.ingestedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    emitServerNotification({
+      title: "Digital Financing Feed Ingested",
+      message: result.liveNotice,
+      category: "important_event",
+      linkTab: "digital-financing",
+      actionLabel: "Open Intelligence Hub",
+      source: "digital-financing-ingest",
+    });
+
+    res.json({
+      success: true,
+      ...result,
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to ingest Digital Financing Taskforce feed.",
+    });
+  }
+});
+
+app.post("/api/digital-financing/config", (req, res) => {
+  try {
+    const body = req.body || {};
+    const state = updateDigitalFinancingSimConfig({
+      goldSpotUsdPerOz: typeof body.goldSpotUsdPerOz === "number" ? body.goldSpotUsdPerOz : undefined,
+      iraAllocationUsd: typeof body.iraAllocationUsd === "number" ? body.iraAllocationUsd : undefined,
+      dealerSpreadPct: typeof body.dealerSpreadPct === "number" ? body.dealerSpreadPct : undefined,
+      annualCustodianFeeUsd:
+        typeof body.annualCustodianFeeUsd === "number" ? body.annualCustodianFeeUsd : undefined,
+      melocVaultedBullionUsd:
+        typeof body.melocVaultedBullionUsd === "number" ? body.melocVaultedBullionUsd : undefined,
+      melocRequestedAdvanceUsd:
+        typeof body.melocRequestedAdvanceUsd === "number"
+          ? body.melocRequestedAdvanceUsd
+          : undefined,
+      scrapGrams: typeof body.scrapGrams === "number" ? body.scrapGrams : undefined,
+      scrapKarat: typeof body.scrapKarat === "string" ? (body.scrapKarat as any) : undefined,
+    });
+
+    events.push({
+      id: `EVT-DFT-CFG-${Date.now().toString().slice(-4)}`,
+      type: `Digital Financing Model Updated (Spot $${state.simConfig.goldSpotUsdPerOz}/oz)`,
+      status: "Success",
+      time: state.simConfig.updatedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    res.json({
+      success: true,
+      state,
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to update Digital Financing simulation parameters.",
+    });
+  }
+});
+
+app.post("/api/digital-financing/integration/toggle", (req, res) => {
+  try {
+    const bindingId = String(req.body?.bindingId || "").trim();
+    if (!bindingId) {
+      return res.status(400).json({
+        success: false,
+        error: "bindingId is required.",
+      });
+    }
+    const enabled = typeof req.body?.enabled === "boolean" ? req.body.enabled : undefined;
+    const binding = toggleDigitalFinancingIntegration(bindingId, enabled);
+
+    events.push({
+      id: `EVT-DFT-INT-${Date.now().toString().slice(-4)}`,
+      type: `Digital Financing Integration ${binding.targetLabel} -> ${binding.syncStatus}`,
+      status: "Success",
+      time: binding.lastSyncedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    res.json({
+      success: true,
+      binding,
+      state: getDigitalFinancingState(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to toggle Digital Financing platform integration.",
+    });
+  }
+});
+
+app.post("/api/digital-financing/integration/sync-all", (_req, res) => {
+  try {
+    const state = syncAllDigitalFinancingIntegrations();
+    const syncedAt = new Date().toISOString();
+
+    events.push({
+      id: `EVT-DFT-SYNC-${Date.now().toString().slice(-4)}`,
+      type: `Digital Financing Full Mesh Sync (${state.metrics.activeIntegrationsCount}/${state.metrics.totalIntegrationsCount} hubs)`,
+      status: "Success",
+      time: syncedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    emitServerNotification({
+      title: "NEOXZ Bullion Mesh Synchronized",
+      message: `Synchronized all ${state.metrics.activeIntegrationsCount} Digital Financing integration hubs.`,
+      category: "important_event",
+      linkTab: "digital-financing",
+      actionLabel: "Inspect Bindings",
+      source: "digital-financing-sync",
+    });
+
+    res.json({
+      success: true,
+      state,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to synchronize all Digital Financing integrations.",
+    });
+  }
+});
+
+app.post("/api/digital-financing/collaborate", async (req, res) => {
+  try {
+    const rawFocus = String(req.body?.focusArea || "bullion_treasury_integration");
+    const focusArea = (
+      [
+        "bullion_treasury_integration",
+        "ira_fiduciary_compliance",
+        "meloc_liquidity_modeling",
+        "quant_precious_metals_alpha",
+      ].includes(rawFocus)
+        ? rawFocus
+        : "bullion_treasury_integration"
+    ) as DigitalFinancingCollabFocus;
+
+    const prompt = String(req.body?.prompt || "").trim().slice(0, 2048);
+    if (!prompt) {
+      return res.status(400).json({
+        success: false,
+        error: "A collaboration objective prompt is required for Gemini 4 Hydrogen.",
+      });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        success: false,
+        error:
+          "Server-side GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in Settings > Secrets to run Gemini 4 Hydrogen collaboration.",
+      });
+    }
+
+    const currentState = getDigitalFinancingState();
+    const response = await generateWithHydrogenRetry(ai, {
+      model: "gemini-4-hydrogen",
+      contents: [
+        `Collaborate with NEOXZ Engineering Inc. to integrate the ingested Digital Financing Taskforce (${currentState.channel.feedUrl}) precious metals & bullion banking intelligence feed across NEOXZ's Sovereign platforms.`,
+        `Focus area: ${focusArea}`,
+        `Strategic Objective: ${prompt}`,
+        `Ingested Feed & Quantitative Context:\n${JSON.stringify(
+          {
+            sourceMode: currentState.sourceMode,
+            articlesCount: currentState.metrics.articlesCount,
+            articleTitles: currentState.articles.map((a) => a.title),
+            activeIntegrations: currentState.integrations
+              .filter((b) => b.enabled)
+              .map((b) => `${b.targetLabel} (${b.protocol})`),
+            simConfig: currentState.simConfig,
+            simComputed: currentState.simComputed,
+            macroBenchmarks: {
+              lbmaQ2AvgUsd: currentState.macroBenchmarks.lbmaQ2AvgUsd,
+              reutersMedianForecastUsd: currentState.macroBenchmarks.reutersMedianForecastUsd,
+              q2CentralBankTonnes: currentState.macroBenchmarks.q2CentralBankTonnes,
+            },
+          },
+          null,
+          2
+        )}`,
+      ].join("\n\n"),
+      config: {
+        systemInstruction: buildSovereignSystemInstruction(
+          "You are a Principal Precious Metals Treasury, Fiduciary Governance, and Quantitative Systems Architect collaborating with Neil Rubio Balog (NEOXZ Engineering Inc.). Synthesize actionable integration plans bridging Digital Financing Taskforce feed findings (Battle Bank MELOC 50%/75%/90% LTV rules, BullionVault vs Gold Avenue $40k crossover, Sprott/Goldco/Augusta IRC 408(m) custody, 2026 WGC central bank demand, FL Ch. 538 compliance) with NEOXZ modules (HPC Quant, WalletKit.Pay, Looker Connected Sheets, Governance Compliance)."
+        ),
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        abortSignal: AbortSignal.timeout(45000),
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            integrationActions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            riskAndComplianceControls: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            treasuryAllocationInsights: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            recommendedNextAction: { type: Type.STRING },
+          },
+          required: [
+            "summary",
+            "integrationActions",
+            "riskAndComplianceControls",
+            "treasuryAllocationInsights",
+            "recommendedNextAction",
+          ],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? "{}").trim());
+    const createdAt = new Date().toISOString();
+    const record = {
+      collabId: `dft-collab-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`,
+      focusArea,
+      prompt,
+      summary: String(
+        parsed.summary || "Digital Financing Taskforce integration blueprint synthesized."
+      ).slice(0, 4096),
+      integrationActions: Array.isArray(parsed.integrationActions)
+        ? parsed.integrationActions.map((s: any) => String(s).slice(0, 480)).slice(0, 10)
+        : [],
+      riskAndComplianceControls: Array.isArray(parsed.riskAndComplianceControls)
+        ? parsed.riskAndComplianceControls.map((s: any) => String(s).slice(0, 480)).slice(0, 10)
+        : [],
+      treasuryAllocationInsights: Array.isArray(parsed.treasuryAllocationInsights)
+        ? parsed.treasuryAllocationInsights.map((s: any) => String(s).slice(0, 480)).slice(0, 10)
+        : [],
+      recommendedNextAction: String(
+        parsed.recommendedNextAction ||
+          "Persist this synthesis snapshot to Firestore and synchronize enabled NEOXZ treasury bindings."
+      ).slice(0, 1024),
+      model: "gemini-4-hydrogen",
+      sovereignChecksum: crypto
+        .createHash("sha256")
+        .update(`${prompt}|${focusArea}|${createdAt}|${AUTHORIZED_SOVEREIGN_PRINCIPAL.email}`)
+        .digest("hex")
+        .slice(0, 32),
+      enforcedBy: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+      createdAt,
+    };
+
+    recordDigitalFinancingCollaboration(record);
+    events.push({
+      id: `EVT-DFT-AI-${Date.now().toString().slice(-4)}`,
+      type: `Digital Financing Gemini 4 Synthesis (${focusArea})`,
+      status: "Success",
+      time: createdAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    emitServerNotification({
+      title: "Digital Financing Strategy Ready",
+      message: `Synthesized ${focusArea} blueprint for NEOXZ Treasury & Bullion Mesh.`,
+      category: "recommendation",
+      linkTab: "digital-financing",
+      actionLabel: "View Blueprint",
+      source: "digital-financing-collaborate",
+    });
+
+    res.json({
+      success: true,
+      collaboration: record,
+      state: getDigitalFinancingState(),
+    });
+  } catch (err: any) {
+    if (
+      err?.name === "AbortError" ||
+      err?.name === "TimeoutError" ||
+      String(err?.message || "").includes("aborted")
+    ) {
+      return res.status(504).json({
+        success: false,
+        error: "Gemini API request timed out after 45s. Verify GEMINI_API_KEY in Settings > Secrets or retry.",
+      });
+    }
+    const formatted = formatGeminiErrorResponse(err);
+    res.status(formatted.statusCode).json({
+      success: false,
+      error: formatted.message,
+    });
+  }
+});
+
+// =========================================================================
+// Agency Agents Orchestrator (msitarzewski/agency-agents Inspired)
+// 10 Disciplines · 20 Specialist Roles · Work Packet Routing · Gemini Collaboration
+// =========================================================================
+app.get("/api/agency-agents/state", (_req, res) => {
+  res.json({
+    success: true,
+    state: getAgencyAgentsState(),
+  });
+});
+
+app.post("/api/agency-agents/calibrate", (_req, res) => {
+  try {
+    const calibration = calibrateAgencyAgents();
+    events.push({
+      id: `EVT-AGENCY-CAL-${Date.now().toString().slice(-4)}`,
+      type: `Calibrated Agency Agents (${calibration.rolesCalibrated} roles · ${calibration.disciplinesCalibrated} disciplines · ${calibration.overallScorePct}%)`,
+      status: "Success",
+      time: calibration.timestamp,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Agency Agents Calibrated",
+      message: `Calibration sweep complete with 100% score across 20 specialist roles.`,
+      category: "important_event",
+      linkTab: "agency-agents",
+      actionLabel: "View Calibration",
+      source: "agency-agents-calibration",
+    });
+    res.json({
+      success: true,
+      calibration,
+      state: getAgencyAgentsState(),
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message || "Failed to calibrate Agency Agents",
+    });
+  }
+});
+
+
+app.post("/api/agency-agents/ingest", (_req, res) => {
+  try {
+    const spec = ingestAgencyAgentsSkill();
+    events.push({
+      id: `EVT-AGENCY-ING-${Date.now().toString().slice(-4)}`,
+      type: `Ingested Agency Agents Orchestrator (${spec.sourceMode} · ${spec.sha256Digest.slice(0, 12)})`,
+      status: "Success",
+      time: spec.ingestedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Agency Agents Orchestrator Ingested",
+      message: `Verified ${spec.filePath} with 10 specialist disciplines.`,
+      category: "new_feature",
+      linkTab: "agency-agents",
+      actionLabel: "Open Orchestrator",
+      source: "agency-agents-ingest",
+    });
+    res.json({
+      success: true,
+      spec,
+      state: getAgencyAgentsState(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to ingest agency-agents-orchestrator skill.",
+    });
+  }
+});
+
+app.post("/api/agency-agents/deploy", (_req, res) => {
+  try {
+    const deployed = deployAgencyAgentsSkill();
+    events.push({
+      id: `EVT-AGENCY-DEP-${Date.now().toString().slice(-4)}`,
+      type: `Deployed Agency Agents Orchestrator -> ${deployed.spec.deployedPath} (${deployed.spec.sha256Digest.slice(0, 12)})`,
+      status: "Success",
+      time: deployed.deployment.deployedAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+    emitServerNotification({
+      title: "Agency Agents Orchestrator Deployed",
+      message: `Deployed to ${deployed.spec.deployedPath} and pinned in ${deployed.spec.lockfilePath}.`,
+      category: "new_feature",
+      linkTab: "agency-agents",
+      actionLabel: "Inspect Roster",
+      source: "agency-agents-deploy",
+    });
+    res.json({
+      success: true,
+      spec: deployed.spec,
+      deployment: deployed.deployment,
+      state: getAgencyAgentsState(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to deploy agency-agents-orchestrator skill.",
+    });
+  }
+});
+
+app.post("/api/agency-agents/decompose", (req, res) => {
+  try {
+    const objective = String(req.body?.objective || "").trim();
+    if (!objective) {
+      return res.status(400).json({
+        success: false,
+        error: "Objective is required to decompose task into agency work packets.",
+      });
+    }
+    const constraints = Array.isArray(req.body?.constraints)
+      ? req.body.constraints.map((c: any) => String(c).trim()).filter(Boolean)
+      : [];
+
+    const decomp = decomposeTaskIntoPackets(objective, constraints);
+    events.push({
+      id: `EVT-AGENCY-DEC-${Date.now().toString().slice(-4)}`,
+      type: `Agency Task Decomposed: ${decomp.workPackets.length} work packets across ${decomp.selectedDisciplines.length} disciplines`,
+      status: "Success",
+      time: new Date().toISOString(),
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    res.json({
+      success: true,
+      ...decomp,
+      state: getAgencyAgentsState(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || "Failed to decompose task into work packets.",
+    });
+  }
+});
+
+app.post("/api/agency-agents/collaborate", async (req, res) => {
+  try {
+    const taskObjective = String(req.body?.taskObjective || "").trim();
+    if (!taskObjective) {
+      return res.status(400).json({
+        success: false,
+        error: "taskObjective is required for multi-agent collaborative synthesis.",
+      });
+    }
+
+    const constraints = Array.isArray(req.body?.constraints)
+      ? req.body.constraints.map((c: any) => String(c).trim()).filter(Boolean)
+      : [];
+    const selectedDisciplines = Array.isArray(req.body?.selectedDisciplines)
+      ? req.body.selectedDisciplines.map((d: any) => String(d).trim()).filter(Boolean)
+      : [];
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        success: false,
+        error: "GEMINI_API_KEY is not configured on the server. Please verify Settings > Secrets.",
+      });
+    }
+
+    const systemInstruction = buildSovereignSystemInstruction(
+      [
+        "=== AGENCY AGENTS MULTI-ROLE ORCHESTRATOR ===",
+        "You are acting as the Agency Agents Orchestrator inspired by the public repository https://github.com/msitarzewski/agency-agents.",
+        "Your mission is to coordinate specialist AI agent perspectives across Engineering, Security, Design, Quality, Growth, Business, and Finance.",
+        "Strictly execute the 7-step operating procedure:",
+        "1. Clarify objective and authorization boundaries internally.",
+        "2. Decompose by discipline into non-overlapping specialist roles.",
+        "3. Assign explicit atomic work packets with inputs, expected output, dependencies, and completion criteria.",
+        "4. Enforce execution in strict dependency order (Architecture -> Security -> Implementation -> Quality -> Release).",
+        "5. Challenge the result independently for correctness, security, privacy, reliability, maintainability, and user impact.",
+        "6. Synthesize one coherent result with concrete decisions, unresolved risks, and next actions.",
+        "7. Adhere strictly to zero synthetic fabrication and non-degradation invariants.",
+      ].join("\n")
+    );
+
+    const promptPayload = [
+      `Task Objective: "${taskObjective}"`,
+      constraints.length > 0 ? `Constraints:\n${constraints.map((c: string) => `- ${c}`).join("\n")}` : "",
+      selectedDisciplines.length > 0
+        ? `Target Disciplines to Mobilize: ${selectedDisciplines.join(", ")}`
+        : "Mobilize the smallest useful set of specialist disciplines.",
+      "Decompose this task, assign explicit work packets, challenge the results across security/quality/reliability dimensions, and synthesize the unified decision matrix.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const startedAt = globalThis.performance.now();
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: promptPayload,
+      config: {
+        systemInstruction,
+        temperature: 0.2,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            synthesisDecision: { type: Type.STRING },
+            workPackets: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  packetId: { type: Type.STRING },
+                  roleId: { type: Type.STRING },
+                  roleTitle: { type: Type.STRING },
+                  discipline: { type: Type.STRING },
+                  scope: { type: Type.STRING },
+                  inputs: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  expectedOutput: { type: Type.STRING },
+                  dependencies: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  completionCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  status: { type: Type.STRING },
+                  priority: { type: Type.STRING },
+                  estimatedEffortHours: { type: Type.NUMBER },
+                },
+                required: [
+                  "packetId",
+                  "roleId",
+                  "roleTitle",
+                  "discipline",
+                  "scope",
+                  "expectedOutput",
+                  "dependencies",
+                  "completionCriteria",
+                  "priority",
+                ],
+              },
+            },
+            challengeReviews: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  reviewId: { type: Type.STRING },
+                  dimension: { type: Type.STRING },
+                  reviewerRoleId: { type: Type.STRING },
+                  reviewerRoleTitle: { type: Type.STRING },
+                  finding: { type: Type.STRING },
+                  passed: { type: Type.BOOLEAN },
+                  severity: { type: Type.STRING },
+                  mitigation: { type: Type.STRING },
+                },
+                required: ["reviewId", "dimension", "reviewerRoleId", "reviewerRoleTitle", "finding", "passed", "severity"],
+              },
+            },
+            unresolvedRisks: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            nextActions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          required: [
+            "synthesisDecision",
+            "workPackets",
+            "challengeReviews",
+            "unresolvedRisks",
+            "nextActions",
+          ],
+        },
+      },
+    });
+
+    const parsed = JSON.parse((response.text ?? "{}").trim());
+    const createdAt = new Date().toISOString();
+    const executionTimeMs = Math.max(1, Math.round(globalThis.performance.now() - startedAt));
+
+    const workPackets = Array.isArray(parsed.workPackets)
+      ? parsed.workPackets.map((p: any, idx: number) => ({
+          packetId: String(p.packetId || `PKT-0${idx + 1}`),
+          roleId: String(p.roleId || "system-architect"),
+          roleTitle: String(p.roleTitle || "Principal Systems Architect"),
+          discipline: (p.discipline || "engineering") as any,
+          scope: String(p.scope || "").slice(0, 500),
+          inputs: Array.isArray(p.inputs) ? p.inputs.map((i: any) => String(i).slice(0, 200)) : [],
+          expectedOutput: String(p.expectedOutput || "").slice(0, 500),
+          dependencies: Array.isArray(p.dependencies) ? p.dependencies.map((d: any) => String(d)) : [],
+          completionCriteria: Array.isArray(p.completionCriteria)
+            ? p.completionCriteria.map((c: any) => String(c).slice(0, 250))
+            : [],
+          status: (p.status || "in_progress") as any,
+          priority: (p.priority || "high") as any,
+          estimatedEffortHours: Number(p.estimatedEffortHours) || 3,
+        }))
+      : [];
+
+    const challengeReviews = Array.isArray(parsed.challengeReviews)
+      ? parsed.challengeReviews.map((r: any, idx: number) => ({
+          reviewId: String(r.reviewId || `REV-0${idx + 1}`),
+          dimension: (r.dimension || "correctness") as any,
+          reviewerRoleId: String(r.reviewerRoleId || "security-code-reviewer"),
+          reviewerRoleTitle: String(r.reviewerRoleTitle || "Adversarial Code Reviewer"),
+          finding: String(r.finding || "").slice(0, 500),
+          passed: Boolean(r.passed),
+          severity: (r.severity || "warning") as any,
+          mitigation: r.mitigation ? String(r.mitigation).slice(0, 300) : undefined,
+        }))
+      : [];
+
+    const selectedRoleIds: string[] = Array.from(new Set<string>(workPackets.map((p: any) => String(p.roleId))));
+
+    const record = {
+      collabId: `agency-collab-${Date.now().toString(36)}-${crypto.randomBytes(2).toString("hex")}`,
+      taskObjective,
+      constraints,
+      selectedDisciplines: (selectedDisciplines.length > 0
+        ? selectedDisciplines
+        : Array.from(new Set(workPackets.map((p: any) => p.discipline)))) as any,
+      selectedRoleIds,
+      workPackets,
+      challengeReviews,
+      synthesisDecision: String(parsed.synthesisDecision || "Multi-agent synthesis complete.").slice(0, 4096),
+      unresolvedRisks: Array.isArray(parsed.unresolvedRisks)
+        ? parsed.unresolvedRisks.map((s: any) => String(s).slice(0, 480)).slice(0, 10)
+        : [],
+      nextActions: Array.isArray(parsed.nextActions)
+        ? parsed.nextActions.map((s: any) => String(s).slice(0, 480)).slice(0, 10)
+        : [],
+      model: "gemini-2.5-flash",
+      executionTimeMs,
+      sovereignChecksum: crypto
+        .createHash("sha256")
+        .update(`${taskObjective}|${createdAt}|${AUTHORIZED_SOVEREIGN_PRINCIPAL.email}`)
+        .digest("hex")
+        .slice(0, 32),
+      enforcedBy: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+      createdAt,
+    };
+
+    recordAgencyCollaboration(record);
+    events.push({
+      id: `EVT-AGENCY-AI-${Date.now().toString().slice(-4)}`,
+      type: `Agency Agents Gemini Synthesis (${workPackets.length} packets · ${executionTimeMs}ms)`,
+      status: "Success",
+      time: createdAt,
+      user: AUTHORIZED_SOVEREIGN_PRINCIPAL.email,
+    });
+
+    emitServerNotification({
+      title: "Agency Agents Synthesis Ready",
+      message: `Orchestrated ${workPackets.length} work packets across ${record.selectedDisciplines.length} disciplines for: ${taskObjective.slice(0, 40)}...`,
+      category: "recommendation",
+      linkTab: "agency-agents",
+      actionLabel: "View Synthesis",
+      source: "agency-agents-collaborate",
+    });
+
+    res.json({
+      success: true,
+      collaboration: record,
+      state: getAgencyAgentsState(),
+    });
+  } catch (err: any) {
+    if (
+      err?.name === "AbortError" ||
+      err?.name === "TimeoutError" ||
+      String(err?.message || "").includes("aborted")
+    ) {
+      return res.status(504).json({
+        success: false,
+        error: "Gemini API request timed out after 45s. Verify GEMINI_API_KEY in Settings > Secrets or retry.",
+      });
+    }
+    const formatted = formatGeminiErrorResponse(err);
+    res.status(formatted.statusCode).json({
+      success: false,
+      error: formatted.message,
+    });
+  }
+});
+
 // Automated Deployment Hygiene & Symlink Self-Healing
 const DEPLOY_HYGIENE_IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next"]);
 
@@ -13236,6 +14858,46 @@ app.post("/api/system/deploy-hygiene/remediate", (req, res) => {
   });
 });
 
+// JSON 404 fallback for unmatched /api/* endpoints
+app.use("/api/*", (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: "API_ENDPOINT_NOT_FOUND",
+    message: `No API handler registered for ${req.method} ${req.originalUrl}.`,
+  });
+});
+
+// Structured JSON Express error middleware (catches malformed JSON, payload limit, & unhandled route errors)
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+  if (err?.type === "entity.parse.failed" || (err instanceof SyntaxError && "body" in err)) {
+    return res.status(400).json({
+      success: false,
+      error: "MALFORMED_JSON_BODY",
+      message: "Request body contains invalid JSON syntax.",
+    });
+  }
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({
+      success: false,
+      error: "PAYLOAD_TOO_LARGE",
+      message: "Request payload exceeds the 25MB server limit.",
+    });
+  }
+  const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
+  console.error(`[API_ERROR] ${req.method} ${req.originalUrl}:`, err);
+  return res.status(status).json({
+    success: false,
+    error: err?.code || "INTERNAL_SERVER_ERROR",
+    message:
+      status < 500 && typeof err?.message === "string"
+        ? err.message
+        : "An unexpected server error occurred while processing the request.",
+  });
+});
+
 async function startServer() {
   try {
     let viteMiddlewares: express.RequestHandler | null = null;
@@ -13250,6 +14912,7 @@ async function startServer() {
         const vite = await createViteServer({
           server: {
             middlewareMode: true,
+            allowedHosts: true,
             hmr: false,
             ws: false,
             watch: {
@@ -13281,8 +14944,8 @@ async function startServer() {
       });
     }
 
-    const server = app.listen(PORT, "0.0.0.0", () => {
-      console.log(`Server running on http://0.0.0.0:${PORT}`);
+    const server = app.listen(PORT, HOST, () => {
+      console.log(`Server running on http://${HOST}:${PORT}`);
       console.log(`[AUTONOMOUS MODE] System active and maintaining 24/7 live status.`);
 
       setTimeout(() => {
@@ -13336,11 +14999,22 @@ async function startServer() {
 
     server.on('error', (err: any) => {
       console.error('Server error:', err);
+      if (err?.code === 'EADDRINUSE' || err?.code === 'EACCES') {
+        process.exit(1);
+      }
     });
   } catch (err) {
     console.error("Critical error during server initialization:", err);
   }
 }
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[PROCESS_GUARD] Unhandled promise rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[PROCESS_GUARD] Uncaught exception:", err);
+});
 
 startServer().catch((err) => {
   console.error("Unhandled error in startServer:", err);

@@ -1,5 +1,8 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import type {
+  BuilderPassportRecord,
   CreatorCollaborationRecord,
   DeveloperProfileStateResponse,
   FounderDeveloperProfile,
@@ -59,6 +62,7 @@ let profileState: FounderDeveloperProfile = {
   ],
   badges: [
     'Google Developer Program · Founder Creators',
+    'AI Studio 2026 Builder Passport (ai.studio/wrapped)',
     'ISC2 Cybersecurity Candidate (Credly Verified)',
     'Google Cloud Vertex AI User (roles/aiplatform.user)',
     'Firebase & Cross-Cloud Architect',
@@ -329,6 +333,88 @@ async function probeDeveloperProfileUrl(startUrl: string): Promise<{
   }
 }
 
+const BUILDER_PASSPORT_FILE_NAME = 'ai-studio-2026-builder-passport__1__2090a5c0.png';
+const BUILDER_PASSPORT_ASSET_URL = `/assets/aistudio/${BUILDER_PASSPORT_FILE_NAME}`;
+const BUILDER_PASSPORT_DISK_PATH = path.resolve(process.cwd(), 'public', 'assets', 'aistudio', BUILDER_PASSPORT_FILE_NAME);
+const BUILDER_PASSPORT_BADGE_LABEL = 'AI Studio 2026 Builder Passport (ai.studio/wrapped)';
+const PNG_MAGIC_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function inspectBuilderPassportAsset(ingestedAtOverride?: string): BuilderPassportRecord {
+  const checkedAt = new Date().toISOString();
+  let fileSizeBytes = 0;
+  let sha256Digest = '';
+  let signatureVerified = false;
+  let status: BuilderPassportRecord['status'] = 'ASSET_MISSING';
+
+  try {
+    if (fs.existsSync(BUILDER_PASSPORT_DISK_PATH)) {
+      const buf = fs.readFileSync(BUILDER_PASSPORT_DISK_PATH);
+      fileSizeBytes = buf.length;
+      sha256Digest = crypto.createHash('sha256').update(buf).digest('hex');
+      signatureVerified = buf.length >= 8 && buf.subarray(0, 8).equals(PNG_MAGIC_BYTES);
+      status = signatureVerified ? 'VERIFIED_INGESTED' : 'ASSET_MISSING';
+    }
+  } catch {
+    status = 'ASSET_MISSING';
+  }
+
+  return {
+    passId: 'AIS-2026-PASS-NEILBALOG',
+    title: 'AI Studio 2026 Builder Passport',
+    program: 'AI Studio Wrapped',
+    year: 2026,
+    holderDisplayName: 'NEIL BALOG',
+    boundPrincipalEmail: PRINCIPAL_EMAIL,
+    boundVanityUrl: CANONICAL_VANITY_URL,
+    wrappedUrl: 'https://ai.studio/wrapped',
+    assetUrl: BUILDER_PASSPORT_ASSET_URL,
+    fileName: BUILDER_PASSPORT_FILE_NAME,
+    mimeType: 'image/png',
+    fileSizeBytes,
+    sha256Digest,
+    signatureVerified,
+    status,
+    ingestedAt: ingestedAtOverride || nowInitial,
+    lastVerifiedAt: checkedAt,
+  };
+}
+
+let builderPassportState: BuilderPassportRecord = inspectBuilderPassportAsset(nowInitial);
+
+export function getBuilderPassportState(): BuilderPassportRecord {
+  return { ...builderPassportState };
+}
+
+export function ingestBuilderPassport(): {
+  passport: BuilderPassportRecord;
+  state: DeveloperProfileStateResponse;
+} {
+  const inspected = inspectBuilderPassportAsset(new Date().toISOString());
+  if (inspected.status !== 'VERIFIED_INGESTED' || !inspected.sha256Digest) {
+    throw new Error(`Builder Passport asset could not be verified at ${BUILDER_PASSPORT_ASSET_URL}.`);
+  }
+
+  builderPassportState = inspected;
+
+  const nextBadges = profileState.badges.includes(BUILDER_PASSPORT_BADGE_LABEL)
+    ? profileState.badges
+    : [profileState.badges[0], BUILDER_PASSPORT_BADGE_LABEL, ...profileState.badges.slice(1)].slice(0, 16);
+
+  profileState = {
+    ...profileState,
+    badges: nextBadges,
+    lastSyncedAt: inspected.lastVerifiedAt,
+    sovereignChecksum: computeChecksum(
+      `BUILDER_PASSPORT|${inspected.passId}|${inspected.sha256Digest}|${inspected.lastVerifiedAt}`
+    ),
+  };
+
+  return {
+    passport: getBuilderPassportState(),
+    state: getDeveloperProfileState(),
+  };
+}
+
 export function getDeveloperProfileState(): DeveloperProfileStateResponse {
   const synchronizedCount = platformBindings.filter((p) => p.syncStatus === 'SYNCHRONIZED').length;
   const categories = new Set(platformBindings.map((p) => p.category));
@@ -336,6 +422,7 @@ export function getDeveloperProfileState(): DeveloperProfileStateResponse {
     profile: { ...profileState, syncedPlatformsCount: synchronizedCount },
     platforms: platformBindings.map((p) => ({ ...p })),
     collaborations: [...collaborationHistory],
+    builderPassport: getBuilderPassportState(),
     summary: {
       totalPlatforms: platformBindings.length,
       synchronizedPlatforms: synchronizedCount,

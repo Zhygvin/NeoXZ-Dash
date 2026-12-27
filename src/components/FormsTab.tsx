@@ -7,12 +7,16 @@ import {
 } from '../lib/workspace';
 import { isValidGoogleAccessToken } from '../lib/firebase';
 import WorkspaceAuthBanner from './WorkspaceAuthBanner';
+import { useNotifications } from '../context/NotificationContext';
+import { extractErrorMessage } from '../lib/errorHandler';
+import { validateNonEmptyText } from '../lib/validation';
 
 interface FormsTabProps {
   token: string;
 }
 
 export default function FormsTab({ token }: FormsTabProps) {
+  const { notifyError, notifySuccess } = useNotifications();
   const [forms, setForms] = useState<WorkspaceFile[]>([]);
   const [selectedFormId, setSelectedFormId] = useState<string>('');
   const [loadingList, setLoadingList] = useState(false);
@@ -104,23 +108,42 @@ export default function FormsTab({ token }: FormsTabProps) {
 
   const handleCreateForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    const titleCheck = validateNonEmptyText(newTitle, {
+      fieldName: 'Form title',
+      minLen: 2,
+      maxLen: 160,
+    });
+    if (!titleCheck.valid) {
+      setError(titleCheck.error!);
+      notifyError('Validation Error', titleCheck.error!, 'forms');
+      return;
+    }
+    if (!isValidGoogleAccessToken(token)) {
+      const authErr = 'Sign in with Google OAuth to deploy a live Google Form.';
+      setError(authErr);
+      notifyError('Google OAuth Required', authErr, 'forms');
+      return;
+    }
     setIsCreating(true);
     setError(null);
     setSuccessMsg(null);
     try {
-      const created = await createGoogleForm(token, newTitle, newDesc || 'Feedback and Survey Node');
+      const created = await createGoogleForm(token, titleCheck.value!, newDesc.trim() || 'Feedback and Survey Node');
       setNewTitle('');
       setNewDesc('');
-      setSuccessMsg(`Google Form "${created.info?.title}" deployed with default feedback ratings question!`);
+      const msg = `Google Form "${created.info?.title}" deployed with default feedback ratings question!`;
+      setSuccessMsg(msg);
+      notifySuccess('Google Form Deployed', msg, 'forms');
       
       // Reload lists
       const data = await listGoogleForms(token);
       setForms(data);
       setSelectedFormId(created.formId);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = `Form deployment failed: ${extractErrorMessage(err)}`;
       console.error(err);
-      setError('Form deployment failed: ' + err.message);
+      setError(msg);
+      notifyError('Form Deployment Failed', msg, 'forms');
     } finally {
       setIsCreating(false);
     }

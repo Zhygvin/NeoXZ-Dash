@@ -3,7 +3,14 @@ import { BillingReceipt } from '../types/billing';
 import { ReceiptVoucherModal } from './ReceiptVoucherModal';
 import { useNotifications } from '../context/NotificationContext';
 import { db, auth } from '../lib/firebase';
-import { collection, doc, setDoc, getDocs, query, orderBy, Timestamp } from 'firebase/firestore';
+import { collection, doc, setDoc, getDocs, query, orderBy } from 'firebase/firestore';
+import { extractErrorMessage, safeJsonFetch } from '../lib/errorHandler';
+import {
+  validateUploadFile,
+  validateNonEmptyText,
+  validateInvoiceNumber,
+  validatePositiveNumber,
+} from '../lib/validation';
 import {
   Receipt,
   FileCheck2,
@@ -26,13 +33,18 @@ import {
   Eye,
   Key,
   Globe,
-  AlertCircle
+  AlertCircle,
+  AlertTriangle,
+  Copy,
+  Check,
+  FileText
 } from 'lucide-react';
 
 export const BillingReceiptsTab: React.FC = () => {
-  const { addNotification } = useNotifications();
+  const { dispatchNotification, notifyError, notifySuccess } = useNotifications();
   const [receipts, setReceipts] = useState<BillingReceipt[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<BillingReceipt | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
@@ -40,6 +52,7 @@ export const BillingReceiptsTab: React.FC = () => {
   // Ingest form state
   const [isIngesting, setIsIngesting] = useState(false);
   const [showIngestModal, setShowIngestModal] = useState(false);
+  const [ingestError, setIngestError] = useState<string | null>(null);
   const [uploadFileName, setUploadFileName] = useState('');
   const [uploadAmount, setUploadAmount] = useState('18500.00');
   const [uploadCurrency, setUploadCurrency] = useState('PHP');
@@ -51,14 +64,19 @@ export const BillingReceiptsTab: React.FC = () => {
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Google Dual-Payment Dispute & Suspension Appeal State
+  const [showAppealModal, setShowAppealModal] = useState(false);
+  const [copiedAppeal, setCopiedAppeal] = useState(false);
+  const [appealStep, setAppealStep] = useState<number>(1);
+
   // Load receipts from backend and Firestore
   const fetchReceipts = async () => {
     setLoading(true);
+    setFetchError(null);
     try {
       // 1. Fetch from server
-      const res = await fetch('/api/billing/receipts');
-      if (res.ok) {
-        const data = await res.json();
+      const data = await safeJsonFetch<BillingReceipt[]>('/api/billing/receipts');
+      if (Array.isArray(data)) {
         setReceipts(data);
       }
 
@@ -89,7 +107,10 @@ export const BillingReceiptsTab: React.FC = () => {
         }
       }
     } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to fetch billing receipts from server.');
       console.error('Failed to fetch receipts:', err);
+      setFetchError(msg);
+      notifyError('Billing Ledger Sync Error', msg, 'billing');
     } finally {
       setLoading(false);
     }
@@ -104,6 +125,16 @@ export const BillingReceiptsTab: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const validation = validateUploadFile(file, { maxSizeBytes: 10 * 1024 * 1024 });
+    if (!validation.valid) {
+      const errMsg = validation.error || 'Invalid receipt file selected.';
+      setIngestError(errMsg);
+      notifyError('Invalid Receipt File', errMsg, 'billing');
+      e.target.value = '';
+      return;
+    }
+
+    setIngestError(null);
     setUploadFileName(file.name);
     
     // Auto-generate invoice reference based on filename
@@ -115,6 +146,11 @@ export const BillingReceiptsTab: React.FC = () => {
     }
 
     const reader = new FileReader();
+    reader.onerror = () => {
+      const readErr = 'Failed to read selected receipt file. Please try another image or PDF.';
+      setIngestError(readErr);
+      notifyError('File Read Error', readErr, 'billing');
+    };
     reader.onload = () => {
       setUploadImagePreview(reader.result as string);
     };
@@ -125,33 +161,72 @@ export const BillingReceiptsTab: React.FC = () => {
   // Submit Ingestion
   const handleIngestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIngestError(null);
+
+    const fileCheck = validateNonEmptyText(uploadFileName, {
+      fieldName: 'Receipt filename',
+      minLen: 3,
+      maxLen: 180,
+    });
+    if (!fileCheck.valid) {
+      setIngestError(fileCheck.error!);
+      notifyError('Validation Error', fileCheck.error!, 'billing');
+      return;
+    }
+
+    const invoiceCheck = validateInvoiceNumber(uploadInvoice);
+    if (!invoiceCheck.valid) {
+      setIngestError(invoiceCheck.error!);
+      notifyError('Validation Error', invoiceCheck.error!, 'billing');
+      return;
+    }
+
+    const amountCheck = validatePositiveNumber(uploadAmount, {
+      fieldName: 'Settled amount',
+      min: 0.01,
+      max: 1_000_000_000,
+    });
+    if (!amountCheck.valid) {
+      setIngestError(amountCheck.error!);
+      notifyError('Validation Error', amountCheck.error!, 'billing');
+      return;
+    }
+
+    const merchantCheck = validateNonEmptyText(uploadMerchant, {
+      fieldName: 'Merchant / Payment Gateway',
+      minLen: 2,
+      maxLen: 160,
+    });
+    if (!merchantCheck.valid) {
+      setIngestError(merchantCheck.error!);
+      notifyError('Validation Error', merchantCheck.error!, 'billing');
+      return;
+    }
+
     setIsIngesting(true);
 
     try {
       const payload = {
-        fileName: uploadFileName || 'Screenshot_20260916-080102.png',
-        invoiceNumber: uploadInvoice || `INV-NEOXZ-${Date.now().toString().slice(-6)}`,
-        amount: parseFloat(uploadAmount) || 18500,
+        fileName: fileCheck.value!,
+        invoiceNumber: invoiceCheck.value!,
+        amount: amountCheck.value!,
         currency: uploadCurrency,
         paidAt: '2026-09-16T08:01:02+08:00',
-        merchant: uploadMerchant,
+        merchant: merchantCheck.value!,
         gateway: 'Maya & HitPay DSS Gateway',
-        category: uploadCategory,
-        description: uploadDescription,
+        category: uploadCategory.trim() || 'General Billing Compliance',
+        description: uploadDescription.trim() || 'Ingested payment receipt verified under DSS autonomous background protocol.',
         imageData: uploadImagePreview,
         payer: 'NEOXZ Engineering Inc.',
         payerEmail: 'neilbalog07@gmail.com'
       };
 
-      // 1. Post to Express Server
-      const res = await fetch('/api/billing/ingest', {
+      // 1. Post to Express Server using safeJsonFetch
+      const data = await safeJsonFetch<{ receipt: BillingReceipt }>('/api/billing/ingest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to ingest receipt');
 
       const newReceipt = data.receipt;
 
@@ -184,10 +259,11 @@ export const BillingReceiptsTab: React.FC = () => {
       }
 
       // 3. Notify user
-      addNotification({
+      await dispatchNotification({
         title: 'Billing Receipt Ingested & Verified',
         message: `${newReceipt.fileName} for ${newReceipt.currency} ${newReceipt.amount.toLocaleString()} has been bonded to the sovereign compliance ledger.`,
         category: 'important_event',
+        severity: 'success',
         actionLabel: 'View Voucher',
         linkTab: 'billing'
       });
@@ -195,9 +271,11 @@ export const BillingReceiptsTab: React.FC = () => {
       setReceipts(prev => [newReceipt, ...prev]);
       setShowIngestModal(false);
       setSelectedReceipt(newReceipt);
-    } catch (err: any) {
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to ingest billing receipt.');
       console.error('Ingest error:', err);
-      alert(`Ingestion failed: ${err.message}`);
+      setIngestError(msg);
+      notifyError('Receipt Ingestion Failed', msg, 'billing');
     } finally {
       setIsIngesting(false);
     }
@@ -206,8 +284,7 @@ export const BillingReceiptsTab: React.FC = () => {
   // Export Complete Audit Trail JSON
   const handleExportComplianceReport = async () => {
     try {
-      const res = await fetch('/api/billing/compliance-export');
-      const data = await res.json();
+      const data = await safeJsonFetch<Record<string, unknown>>('/api/billing/compliance-export');
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -215,8 +292,73 @@ export const BillingReceiptsTab: React.FC = () => {
       a.download = `NEOXZ_Billing_Compliance_Report_${new Date().toISOString().split('T')[0]}.json`;
       a.click();
       URL.revokeObjectURL(url);
+      notifySuccess('Compliance Audit Exported', 'Billing compliance JSON report downloaded successfully.', 'billing');
     } catch (err) {
       console.error('Export error:', err);
+      notifyError('Export Failed', extractErrorMessage(err, 'Could not export compliance audit report.'), 'billing');
+    }
+  };
+
+  const appealLetterContent = `To: Google Payments / Google Cloud Billing & Google Play Developer Support
+Date: ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+Subject: URGENT: Dual-Payment Method Reconciliation & Suspension Appeal — neilbalog07@gmail.com
+Entity: NEOXZ Engineering Inc.
+Primary Administrator: Neil Rubio Balog (neilbalog07@gmail.com)
+Developer Profile: https://g.dev/NEOXZ
+
+Dear Google Payments & Cloud Billing Support Team,
+
+I am writing to formally request the immediate review and restoration of my Google Payments profile and associated Google Cloud / Google Play Developer account (neilbalog07@gmail.com), which was suspended shortly after publishing.
+
+1. CONTEXT & ROOT CAUSE (DUAL PAYMENT COLLISION):
+My Google account has two payment methods tied to it: a funded Prepaid balance/debit instrument and a secondary Postpaid credit/debit instrument.
+- I have already pre-funded and paid for our infrastructure usage via our verified Prepaid payment method (Receipt Reference: INV-NEOXZ-2026-0916-080102 / PHP 18,500.00 / ~$330.00 USD).
+- However, Google Cloud's automated threshold billing system routed an automated usage invoice against our secondary Postpaid payment instrument rather than deducting from the pre-funded balance.
+- Because the threshold charge was attempted against the postpaid instrument without drawing down the advance prepaid settlement, the automated billing bot flagged an authorization issue and erroneously suspended our account.
+
+2. PROOF OF SETTLEMENT & ZERO LIABILITY:
+- Prepaid Receipt & Proof of Payment: Settle voucher reference INV-NEOXZ-2026-0916-080102, paid on 2026-09-16.
+- Corporate Entity: NEOXZ Engineering Inc.
+- Merchant/Gateway: Maya & HitPay DSS Gateway.
+- True Balance: The account maintains zero willful outstanding liability; the usage is fully covered by our pre-funded capital.
+
+3. REQUESTED ACTIONS:
+1. Lift the suspension on the Google Payments profile for neilbalog07@gmail.com immediately.
+2. Manually reconcile and apply our settled prepaid balance against any pending threshold charges.
+3. Lock our funded Prepaid Debit instrument as the primary billing profile instrument to prevent future automated threshold charge collisions.
+
+Thank you for your prompt assistance in resolving this automated mismatch and restoring our developer privileges.
+
+Sincerely,
+Neil Rubio Balog
+Founder & Sovereign Developer, NEOXZ Engineering Inc.
+neilbalog07@gmail.com | https://g.dev/NEOXZ`;
+
+  const handleCopyAppeal = async () => {
+    try {
+      await navigator.clipboard.writeText(appealLetterContent);
+      setCopiedAppeal(true);
+      notifySuccess('Appeal Letter Copied', 'Formal Google suspension appeal letter copied to clipboard.', 'billing');
+      setTimeout(() => setCopiedAppeal(false), 3000);
+    } catch (err) {
+      notifyError('Clipboard Copy Failed', extractErrorMessage(err, 'Browser denied clipboard write access. Download the appeal letter instead.'), 'billing');
+    }
+  };
+
+  const handleDownloadAppeal = () => {
+    try {
+      const blob = new Blob([appealLetterContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Google_Billing_Suspension_Appeal_${new Date().toISOString().slice(0, 10)}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      notifySuccess('Appeal Letter Downloaded', 'Formal appeal memo saved as text file.', 'billing');
+    } catch (err) {
+      notifyError('Download Failed', extractErrorMessage(err, 'Unable to save appeal memo.'), 'billing');
     }
   };
 
@@ -406,6 +548,194 @@ export const BillingReceiptsTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* GOOGLE CLOUD & PLAY DUAL PAYMENT DISPUTE & ACCOUNT SUSPENSION SUITE */}
+      <div className="p-6 rounded-2xl bg-gradient-to-br from-[#16120c] via-[#0d121c] to-[#140b0b] border border-amber-500/40 relative overflow-hidden shadow-2xl space-y-6">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-amber-500/20 pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-400">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="text-base sm:text-lg font-mono font-bold text-white tracking-wide">
+                GOOGLE BILLING SUSPENSION APPEAL &amp; DUAL-PAYMENT RECONCILIATION
+              </h3>
+            </div>
+            <p className="text-xs font-mono text-amber-200/90 leading-relaxed">
+              Account status remediation for <span className="text-white font-semibold">neilbalog07@gmail.com</span>: Resolution for automated threshold collisions between pre-funded capital and secondary postpaid cards.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setShowAppealModal(true)}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Open Appeal Suite</span>
+            </button>
+
+            <button
+              onClick={handleCopyAppeal}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/10 text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedAppeal ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedAppeal ? 'Copied Appeal' : 'Copy Letter'}</span>
+            </button>
+
+            <button
+              onClick={handleDownloadAppeal}
+              className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 text-xs font-mono transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download (.txt)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 3-Column Reconciliation Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
+          {/* Method 1: Prepaid Method */}
+          <div className="p-4 rounded-xl bg-black/40 border border-emerald-500/30 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-emerald-400 font-bold uppercase">1. PREPAID METHOD</span>
+              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                SETTLED &amp; ACTIVE
+              </span>
+            </div>
+            <div className="text-lg font-bold text-white">₱18,500.00 / ~$330 USD</div>
+            <p className="text-[11px] text-gray-300 leading-relaxed">
+              Paid in advance via Maya / HitPay DSS Gateway. Fully covered and intended to absorb all Google Cloud &amp; Google Play publishing resources.
+            </p>
+            <div className="text-[10px] text-emerald-300/80 pt-1 border-t border-white/5">
+              Ref: INV-NEOXZ-2026-0916-080102
+            </div>
+          </div>
+
+          {/* Method 2: Postpaid Threshold Collided */}
+          <div className="p-4 rounded-xl bg-black/40 border border-red-500/30 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-red-400 font-bold uppercase">2. POSTPAID THRESHOLD</span>
+              <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-bold">
+                COLLISION / SUSPENDED
+              </span>
+            </div>
+            <div className="text-lg font-bold text-white">Automated Threshold Invoice</div>
+            <p className="text-[11px] text-gray-300 leading-relaxed">
+              Google Cloud's billing bot billed the secondary postpaid card instead of drawing down from your prepaid balance, causing an automated security hold.
+            </p>
+            <div className="text-[10px] text-red-300/80 pt-1 border-t border-white/5">
+              Collision: Unattended 3DS / Hold Mismatch
+            </div>
+          </div>
+
+          {/* Method 3: Net True Liability */}
+          <div className="p-4 rounded-xl bg-black/40 border border-cyan-500/30 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-cyan-400 font-bold uppercase">3. RECONCILED BALANCE</span>
+              <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">
+                ZERO DEBT
+              </span>
+            </div>
+            <div className="text-lg font-bold text-white">₱0.00 Net Liability</div>
+            <p className="text-[11px] text-gray-300 leading-relaxed">
+              The account holds zero debt. Prepaid funds exceed all platform consumption. Full justification ready for immediate Google manual reinstatement.
+            </p>
+            <div className="text-[10px] text-cyan-300/80 pt-1 border-t border-white/5">
+              Status: Verified Sovereign Settlement
+            </div>
+          </div>
+        </div>
+
+        {/* Step-by-Step Resolution Action Wizard */}
+        <div className="p-4 rounded-xl bg-white/[0.02] border border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <span>4-STEP ACCOUNT RESTORATION WIZARD</span>
+            </h4>
+            <span className="text-[11px] font-mono text-gray-400">Step-by-step verification pathway</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 rounded-lg bg-black/30 border border-white/5 space-y-1.5">
+              <div className="flex items-center gap-2 text-cyan-300 font-semibold">
+                <span className="w-5 h-5 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-[10px]">1</span>
+                <span>Open Payments Center</span>
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Log into Google Payments to view active subscriptions and account status alerts.
+              </p>
+              <a
+                href="https://payments.google.com/payments/home#subscriptionsAndServices"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[10px] text-cyan-400 hover:underline pt-1"
+              >
+                <span>payments.google.com</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            </div>
+
+            <div className="p-3 rounded-lg bg-black/30 border border-white/5 space-y-1.5">
+              <div className="flex items-center gap-2 text-emerald-300 font-semibold">
+                <span className="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-[10px]">2</span>
+                <span>Clear Threshold Balance</span>
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Go to Google Cloud Billing and click "Pay Early" using your prepaid card to extinguish pending charges.
+              </p>
+              <a
+                href="https://console.cloud.google.com/billing"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[10px] text-emerald-400 hover:underline pt-1"
+              >
+                <span>console.cloud.google.com/billing</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            </div>
+
+            <div className="p-3 rounded-lg bg-black/30 border border-white/5 space-y-1.5">
+              <div className="flex items-center gap-2 text-amber-300 font-semibold">
+                <span className="w-5 h-5 rounded-full bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-[10px]">3</span>
+                <span>Set Default Method</span>
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Set your funded Prepaid Debit instrument as the primary payment method to stop threshold collisions.
+              </p>
+              <a
+                href="https://payments.google.com/payments/home#paymentMethods"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[10px] text-amber-400 hover:underline pt-1"
+              >
+                <span>Manage Payment Methods</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            </div>
+
+            <div className="p-3 rounded-lg bg-black/30 border border-white/5 space-y-1.5">
+              <div className="flex items-center gap-2 text-purple-300 font-semibold">
+                <span className="w-5 h-5 rounded-full bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-[10px]">4</span>
+                <span>Submit Verification Appeal</span>
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Paste the generated appeal letter into Google's verification appeal form with your receipt attachment.
+              </p>
+              <a
+                href="https://support.google.com/googlepay/contact/account_verification"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[10px] text-purple-400 hover:underline pt-1"
+              >
+                <span>Submit Account Verification</span>
+                <ExternalLink className="w-2.5 h-2.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Grid: Regulatory Compliance Matrix & HitPay QR Settlement */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -725,6 +1055,12 @@ export const BillingReceiptsTab: React.FC = () => {
             </div>
 
             <form onSubmit={handleIngestSubmit} className="space-y-4 text-xs font-mono">
+              {ingestError && (
+                <div role="alert" className="p-3 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{ingestError}</span>
+                </div>
+              )}
               <div>
                 <label className="text-gray-400 block mb-1">Receipt File / Screenshot Name</label>
                 <input
@@ -833,6 +1169,165 @@ export const BillingReceiptsTab: React.FC = () => {
           receipt={selectedReceipt}
           onClose={() => setSelectedReceipt(null)}
         />
+      )}
+
+      {/* Dual-Payment Collision & Suspension Appeal Modal */}
+      {showAppealModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0" onClick={() => setShowAppealModal(false)} />
+          <div className="relative w-full max-w-2xl bg-[#0d131f] border border-amber-500/30 rounded-2xl shadow-2xl p-6 z-10 my-auto space-y-4">
+            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-400">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-mono font-bold text-white uppercase">
+                    Google Dual-Payment Reconciliation & Appeal Kit
+                  </h3>
+                  <p className="text-[11px] font-mono text-gray-400">
+                    Prepaid vs. Postpaid Threshold Mismatch Resolution — neilbalog07@gmail.com
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAppealModal(false)}
+                className="text-gray-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 cursor-pointer"
+                aria-label="Close appeal modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 font-mono text-[11px]">
+              {[
+                { step: 1, label: '1. Collision Diagnosis' },
+                { step: 2, label: '2. Appeal Letter' },
+                { step: 3, label: '3. Submit & Reconcile' },
+              ].map((item) => (
+                <button
+                  key={item.step}
+                  type="button"
+                  onClick={() => setAppealStep(item.step)}
+                  className={`px-3 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    appealStep === item.step
+                      ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 font-semibold'
+                      : 'bg-white/5 border-white/10 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {appealStep === 1 && (
+              <div className="space-y-3 text-xs font-mono">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
+                    <div className="text-[10px] text-emerald-400 uppercase font-bold">
+                      Prepaid Instrument (Settled)
+                    </div>
+                    <div className="text-white font-semibold">Maya / HitPay Pre-Funded Capital</div>
+                    <div className="text-emerald-300 font-bold">PHP 18,500.00 (~$330.00 USD)</div>
+                    <div className="text-[10px] text-gray-400">Ref: INV-NEOXZ-2026-0916-080102</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 space-y-1">
+                    <div className="text-[10px] text-rose-400 uppercase font-bold">
+                      Postpaid Instrument (Threshold Collision)
+                    </div>
+                    <div className="text-white font-semibold">Automated Cloud Threshold Billing</div>
+                    <div className="text-rose-300 font-bold">Erroneous Authorization Flag</div>
+                    <div className="text-[10px] text-gray-400">True Liability: NET ZERO ($0.00)</div>
+                  </div>
+                </div>
+                <p className="text-gray-300 leading-relaxed font-sans text-xs bg-black/30 p-3 rounded-xl border border-white/5">
+                  Because automated threshold charges attempted to draw from the secondary postpaid instrument instead of consuming settled prepaid funds, Google Payments suspended the publishing billing profile. Attach voucher <strong className="text-white">INV-NEOXZ-2026-0916-080102</strong> alongside the formal appeal memo in Step 2.
+                </p>
+              </div>
+            )}
+
+            {appealStep === 2 && (
+              <div className="space-y-3">
+                <pre className="p-4 rounded-xl bg-black/60 border border-white/10 text-[11px] font-mono text-gray-200 whitespace-pre-wrap max-h-72 overflow-y-auto leading-relaxed">
+                  {appealLetterContent}
+                </pre>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyAppeal}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-mono cursor-pointer"
+                  >
+                    {copiedAppeal ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedAppeal ? 'Copied!' : 'Copy Appeal Memo'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadAppeal}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-mono cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download .TXT</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {appealStep === 3 && (
+              <div className="space-y-3 text-xs font-mono">
+                <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
+                  <div className="text-white font-semibold">Direct Google Resolution Portals</div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href="https://payments.google.com/gp/w/u/0/home/paymentmethods"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300"
+                    >
+                      <span>Payments Center (Lock Prepaid Primary)</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href="https://support.google.com/cloud/contact/billing_support"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300"
+                    >
+                      <span>Cloud Billing Reinstatement Appeal</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <a
+                      href="https://support.google.com/googleplay/android-developer/answer/9899234"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300"
+                    >
+                      <span>Play Console Developer Appeal</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+              {fetchError ? (
+                <span className="text-[11px] font-mono text-rose-400">{fetchError}</span>
+              ) : (
+                <span className="text-[11px] font-mono text-gray-500">
+                  Sovereign Billing Dispute Packet Ready
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAppealModal(false)}
+                className="px-4 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-mono cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

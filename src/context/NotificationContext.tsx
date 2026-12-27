@@ -5,6 +5,7 @@ import {
   isAuthorizedPrincipalUser,
   OperationType,
   handleFirestoreError,
+  isFirestoreTransientOfflineError,
 } from '../lib/firebase';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
@@ -21,11 +22,13 @@ import {
   AppNotification,
   NotificationCategory,
   NotificationPreferences,
+  NotificationSeverity,
   PushPermissionStatus,
   RealtimeConnectionStatus,
 } from '../types/notifications';
 import { soundFX } from '../lib/notificationSound';
 import { getSovereignBackendToken } from '../lib/sovereignSecurity';
+import { extractErrorMessage, safeJsonParse } from '../lib/errorHandler';
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   userId: 'guest',
@@ -96,10 +99,26 @@ interface NotificationContextType {
     title: string;
     message: string;
     category: NotificationCategory;
+    severity?: NotificationSeverity;
+    linkTab?: string;
+    actionLabel?: string;
+    source?: string;
+    localOnly?: boolean;
+  }) => Promise<void>;
+  addNotification: (notif: {
+    title: string;
+    message: string;
+    type?: NotificationSeverity;
+    severity?: NotificationSeverity;
+    category?: NotificationCategory;
     linkTab?: string;
     actionLabel?: string;
     source?: string;
   }) => Promise<void>;
+  notifyError: (title: string, messageOrErr: unknown, linkTab?: string) => void;
+  notifySuccess: (title: string, message: string, linkTab?: string) => void;
+  notifyWarning: (title: string, message: string, linkTab?: string) => void;
+  notifyInfo: (title: string, message: string, linkTab?: string) => void;
   triggerTestNotification: (category: NotificationCategory) => Promise<void>;
   activeToast: AppNotification | null;
   dismissToast: () => void;
@@ -143,6 +162,9 @@ function toFirestoreNotification(notif: AppNotification, uid: string): Record<st
     read: Boolean(notif.read),
     timestamp: notif.timestamp.slice(0, 64),
   };
+  if (notif.severity) {
+    payload.severity = notif.severity;
+  }
   if (notif.linkTab) {
     payload.linkTab = notif.linkTab.slice(0, 64);
   }
@@ -246,14 +268,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const deliverLocalAlertEffects = useCallback(
     (notif: AppNotification) => {
-      if (!isCategoryAllowed(notif.category)) return;
+      const isCritical = notif.severity === 'error' || notif.severity === 'warning';
+      if (!isCritical && !isCategoryAllowed(notif.category)) return;
       const prefs = preferencesRef.current;
 
       if (prefs.soundEnabled) {
         soundFX.playChime(notif.category);
       }
 
-      if (prefs.toastsEnabled) {
+      if (prefs.toastsEnabled || notif.severity === 'error') {
         setActiveToast(notif);
       }
 
@@ -292,23 +315,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     const cachedPrefs = localStorage.getItem(localPrefKey);
     if (cachedPrefs) {
-      try {
-        setPreferences(JSON.parse(cachedPrefs));
-      } catch {
-        // ignore corrupted cache
+      const parsedPrefs = safeJsonParse<NotificationPreferences | null>(cachedPrefs, null);
+      if (parsedPrefs && typeof parsedPrefs === 'object') {
+        setPreferences(parsedPrefs);
       }
     }
 
     const cachedNotifs = localStorage.getItem(localNotifKey);
     if (cachedNotifs) {
-      try {
-        const parsed = JSON.parse(cachedNotifs) as AppNotification[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          parsed.forEach((n) => seenIdsRef.current.add(n.id));
-          setNotifications(sortNewestFirst(parsed));
-        }
-      } catch {
-        // ignore corrupted cache
+      const parsed = safeJsonParse<AppNotification[]>(cachedNotifs, []);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        parsed.forEach((n) => n?.id && seenIdsRef.current.add(n.id));
+        setNotifications(sortNewestFirst(parsed.filter((n) => Boolean(n?.id))));
       }
     } else if (!hasSovereignSession && !(firebaseUser && isAuthorizedPrincipalUser(firebaseUser))) {
       const seeds = SEED_NOTIFICATIONS(currentUserId);
@@ -370,6 +388,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         });
       },
       (error) => {
+        if (isFirestoreTransientOfflineError(error)) {
+          console.warn(
+            'Firestore notifications temporarily offline/reconnecting; continuing with local cache and WebSocket.'
+          );
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'notifications');
       }
     );
@@ -663,11 +687,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       title: string;
       message: string;
       category: NotificationCategory;
+      severity?: NotificationSeverity;
       linkTab?: string;
       actionLabel?: string;
       source?: string;
+      localOnly?: boolean;
     }) => {
-      if (!isCategoryAllowed(notifData.category)) return;
+      const isCritical = notifData.severity === 'error' || notifData.severity === 'warning';
+      if (!isCritical && !isCategoryAllowed(notifData.category)) return;
 
       const uid =
         auth.currentUser && isAuthorizedPrincipalUser(auth.currentUser)
@@ -677,9 +704,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const fallbackNotif: AppNotification = {
         id: newId,
         userId: uid,
-        title: notifData.title,
-        message: notifData.message,
+        title: String(notifData.title || 'System Notification').slice(0, 200),
+        message: String(notifData.message || '').slice(0, 1000),
         category: notifData.category,
+        severity: notifData.severity,
         read: false,
         timestamp: new Date().toISOString(),
         linkTab: notifData.linkTab,
@@ -688,7 +716,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       };
 
       const token = getSovereignBackendToken();
-      if (token) {
+      if (token && !notifData.localOnly && notifData.severity !== 'error') {
         try {
           const resp = await fetch('/api/notifications/dispatch', {
             method: 'POST',
@@ -699,9 +727,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             body: JSON.stringify({
               id: newId,
               userId: uid,
-              title: notifData.title,
-              message: notifData.message,
+              title: fallbackNotif.title,
+              message: fallbackNotif.message,
               category: notifData.category,
+              severity: notifData.severity,
               linkTab: notifData.linkTab,
               actionLabel: notifData.actionLabel,
               source: notifData.source || 'client-dispatch',
@@ -709,14 +738,21 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           });
           if (resp.ok) {
             const data = await resp.json();
-            const serverNotif: AppNotification = data.notification || fallbackNotif;
+            const serverNotif: AppNotification = {
+              ...(data.notification || fallbackNotif),
+              severity: notifData.severity || data.notification?.severity,
+            };
             const isNew = !seenIdsRef.current.has(serverNotif.id);
             seenIdsRef.current.add(serverNotif.id);
 
             setNotifications((prev) => {
               if (prev.some((n) => n.id === serverNotif.id)) return prev;
               const next = sortNewestFirst([serverNotif, ...prev]).slice(0, 150);
-              localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              try {
+                localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(next));
+              } catch {
+                // ignore storage quota errors
+              }
               return next;
             });
 
@@ -739,11 +775,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         }
       }
 
-      // Local + Firestore fallback when backend token is unavailable
+      // Local + Firestore fallback when localOnly, error severity, or backend token unavailable
       seenIdsRef.current.add(fallbackNotif.id);
       setNotifications((prev) => {
         const updated = sortNewestFirst([fallbackNotif, ...prev]).slice(0, 150);
-        localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(updated));
+        try {
+          localStorage.setItem(`neoxz_notifications_${currentUserId}`, JSON.stringify(updated));
+        } catch {
+          // ignore storage quota errors
+        }
         return updated;
       });
       deliverLocalAlertEffects(fallbackNotif);
@@ -761,6 +801,135 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     },
     [currentUserId, deliverLocalAlertEffects, isCategoryAllowed]
   );
+
+  const addNotification = useCallback(
+    async (notif: {
+      title: string;
+      message: string;
+      type?: NotificationSeverity;
+      severity?: NotificationSeverity;
+      category?: NotificationCategory;
+      linkTab?: string;
+      actionLabel?: string;
+      source?: string;
+    }) => {
+      const severity = notif.severity ?? notif.type ?? 'info';
+      const category: NotificationCategory =
+        notif.category ??
+        (severity === 'error' || severity === 'warning' ? 'important_event' : 'recommendation');
+      await dispatchNotification({
+        title: notif.title,
+        message: notif.message,
+        category,
+        severity,
+        linkTab: notif.linkTab,
+        actionLabel: notif.actionLabel,
+        source: notif.source,
+        localOnly: severity === 'error',
+      });
+    },
+    [dispatchNotification]
+  );
+
+  const recentErrorTimestampsRef = useRef<Map<string, number>>(new Map());
+
+  const notifyError = useCallback(
+    (title: string, messageOrErr: unknown, linkTab?: string) => {
+      const message = extractErrorMessage(messageOrErr);
+      const dedupeKey = `${title}::${message}`;
+      const now = Date.now();
+      const lastShown = recentErrorTimestampsRef.current.get(dedupeKey) ?? 0;
+      if (now - lastShown < 5000) return;
+      recentErrorTimestampsRef.current.set(dedupeKey, now);
+      if (recentErrorTimestampsRef.current.size > 50) {
+        const firstKey = recentErrorTimestampsRef.current.keys().next().value;
+        if (firstKey) recentErrorTimestampsRef.current.delete(firstKey);
+      }
+      void dispatchNotification({
+        title,
+        message,
+        category: 'important_event',
+        severity: 'error',
+        linkTab,
+        source: 'error-handler',
+        localOnly: true,
+      });
+    },
+    [dispatchNotification]
+  );
+
+  const notifySuccess = useCallback(
+    (title: string, message: string, linkTab?: string) => {
+      void dispatchNotification({
+        title,
+        message,
+        category: 'recommendation',
+        severity: 'success',
+        linkTab,
+        source: 'ui-feedback',
+        localOnly: true,
+      });
+    },
+    [dispatchNotification]
+  );
+
+  const notifyWarning = useCallback(
+    (title: string, message: string, linkTab?: string) => {
+      void dispatchNotification({
+        title,
+        message,
+        category: 'important_event',
+        severity: 'warning',
+        linkTab,
+        source: 'ui-feedback',
+        localOnly: true,
+      });
+    },
+    [dispatchNotification]
+  );
+
+  const notifyInfo = useCallback(
+    (title: string, message: string, linkTab?: string) => {
+      void dispatchNotification({
+        title,
+        message,
+        category: 'new_feature',
+        severity: 'info',
+        linkTab,
+        source: 'ui-feedback',
+        localOnly: true,
+      });
+    },
+    [dispatchNotification]
+  );
+
+  // Global uncaught error and unhandled promise rejection capture
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleWindowError = (event: ErrorEvent) => {
+      const msg = event.message || extractErrorMessage(event.error, '');
+      if (!msg || msg.includes('ResizeObserver loop')) return;
+      notifyError('Runtime Error Caught', msg);
+    };
+
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      if (reason && typeof reason === 'object' && (reason as { name?: string }).name === 'AbortError') {
+        return;
+      }
+      const msg = extractErrorMessage(reason, '');
+      if (!msg || msg.includes('ResizeObserver loop')) return;
+      notifyError('Unhandled Async Failure', msg);
+    };
+
+    window.addEventListener('error', handleWindowError);
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', handleWindowError);
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+    };
+  }, [notifyError]);
 
   // Trigger test alerts for each category via server WebSocket broadcast
   const triggerTestNotification = useCallback(
@@ -942,6 +1111,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         deleteNotification,
         clearAll,
         dispatchNotification,
+        addNotification,
+        notifyError,
+        notifySuccess,
+        notifyWarning,
+        notifyInfo,
         triggerTestNotification,
         activeToast,
         dismissToast,

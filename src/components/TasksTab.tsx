@@ -7,12 +7,16 @@ import {
 } from '../lib/workspace';
 import { isValidGoogleAccessToken } from '../lib/firebase';
 import WorkspaceAuthBanner from './WorkspaceAuthBanner';
+import { useNotifications } from '../context/NotificationContext';
+import { extractErrorMessage } from '../lib/errorHandler';
+import { validateNonEmptyText } from '../lib/validation';
 
 interface TasksTabProps {
   token: string;
 }
 
 export default function TasksTab({ token }: TasksTabProps) {
+  const { notifyError, notifySuccess } = useNotifications();
   const [taskLists, setTaskLists] = useState<TaskList[]>([]);
   const [selectedListId, setSelectedListId] = useState<string>('');
   const [tasks, setTasks] = useState<GoogleTask[]>([]);
@@ -41,9 +45,11 @@ export default function TasksTab({ token }: TasksTabProps) {
       if (lists.length > 0 && !selectedListId) {
         setSelectedListId(lists[0].id);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Could not retrieve Google Task lists.');
       console.error(err);
-      setError('Could not retrieve Google Task lists.');
+      setError(msg);
+      notifyError('Task List Load Error', msg, 'tasks');
     } finally {
       setLoadingLists(false);
     }
@@ -56,9 +62,11 @@ export default function TasksTab({ token }: TasksTabProps) {
     try {
       const items = await listGoogleTasks(token, selectedListId);
       setTasks(items);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Could not retrieve tasks for the selected list.');
       console.error(err);
-      setError('Could not retrieve tasks for the selected list.');
+      setError(msg);
+      notifyError('Tasks Load Error', msg, 'tasks');
     } finally {
       setLoadingTasks(false);
     }
@@ -78,20 +86,29 @@ export default function TasksTab({ token }: TasksTabProps) {
 
   const handleCreateList = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newListTitle.trim()) return;
+    const check = validateNonEmptyText(newListTitle, { fieldName: 'Task list title', minLen: 2, maxLen: 120 });
+    if (!check.valid) {
+      setError(check.error!);
+      notifyError('Validation Error', check.error!, 'tasks');
+      return;
+    }
     setIsCreatingList(true);
     setError(null);
     setSuccess(null);
     try {
-      const created = await createGoogleTaskList(token, newListTitle);
+      const created = await createGoogleTaskList(token, check.value!);
       setNewListTitle('');
-      setSuccess(`Task List "${created.title}" deployed successfully!`);
+      const msg = `Task List "${created.title}" deployed successfully!`;
+      setSuccess(msg);
+      notifySuccess('Task List Created', msg, 'tasks');
       const lists = await listGoogleTaskLists(token);
       setTaskLists(lists);
       setSelectedListId(created.id);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = `List deployment failed: ${extractErrorMessage(err)}`;
       console.error(err);
-      setError('List deployment failed: ' + err.message);
+      setError(msg);
+      notifyError('Task List Error', msg, 'tasks');
     } finally {
       setIsCreatingList(false);
     }
@@ -99,20 +116,35 @@ export default function TasksTab({ token }: TasksTabProps) {
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedListId || !newTaskTitle.trim()) return;
+    if (!selectedListId) {
+      const msg = 'Select or create a task list first.';
+      setError(msg);
+      notifyError('Validation Error', msg, 'tasks');
+      return;
+    }
+    const titleCheck = validateNonEmptyText(newTaskTitle, { fieldName: 'Task title', minLen: 2, maxLen: 200 });
+    if (!titleCheck.valid) {
+      setError(titleCheck.error!);
+      notifyError('Validation Error', titleCheck.error!, 'tasks');
+      return;
+    }
     setIsCreatingTask(true);
     setError(null);
     setSuccess(null);
     try {
-      await createGoogleTask(token, selectedListId, newTaskTitle, newTaskNotes, newTaskDue);
+      await createGoogleTask(token, selectedListId, titleCheck.value!, newTaskNotes.trim(), newTaskDue);
       setNewTaskTitle('');
       setNewTaskNotes('');
       setNewTaskDue('');
-      setSuccess('Task registered and added to checklist ledger.');
+      const msg = 'Task registered and added to checklist ledger.';
+      setSuccess(msg);
+      notifySuccess('Task Added', msg, 'tasks');
       await loadTasksForList();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = `Task deployment failed: ${extractErrorMessage(err)}`;
       console.error(err);
-      setError('Task deployment failed: ' + err.message);
+      setError(msg);
+      notifyError('Task Creation Error', msg, 'tasks');
     } finally {
       setIsCreatingTask(false);
     }
@@ -127,9 +159,11 @@ export default function TasksTab({ token }: TasksTabProps) {
         status: newStatus
       });
       await loadTasksForList();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = `Failed to update task status: ${extractErrorMessage(err)}`;
       console.error(err);
-      setError('Failed to update task status: ' + err.message);
+      setError(msg);
+      notifyError('Task Update Error', msg, 'tasks');
     }
   };
 
@@ -144,10 +178,13 @@ export default function TasksTab({ token }: TasksTabProps) {
     try {
       await deleteGoogleTask(token, selectedListId, taskId);
       setSuccess('Task completely removed.');
+      notifySuccess('Task Removed', `"${title}" deleted from checklist.`, 'tasks');
       await loadTasksForList();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = `Task deletion failed: ${extractErrorMessage(err)}`;
       console.error(err);
-      setError('Task deletion failed: ' + err.message);
+      setError(msg);
+      notifyError('Task Delete Error', msg, 'tasks');
     }
   };
 

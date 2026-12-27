@@ -71,7 +71,10 @@ import {
   FileCode2,
   KeyRound,
   Smartphone,
-  FolderSearch
+  FolderSearch,
+  Rss,
+  Landmark,
+  Banknote
 } from 'lucide-react';
 import { exportDashboardPdfReport } from './lib/pdfReportGenerator';
 import { exportDeploymentsCsv } from './lib/csvExportGenerator';
@@ -92,6 +95,7 @@ import {
   logout,
   db,
   handleFirestoreError,
+  isFirestoreTransientOfflineError,
   OperationType,
   onAccessTokenChange,
   isAuthorizedPrincipalUser,
@@ -130,6 +134,7 @@ import LookerConnectedSheetsTab from './components/LookerConnectedSheetsTab';
 import QoderTab from './components/QoderTab';
 import UsercentricsTab from './components/UsercentricsTab';
 import { Isc2BadgeCard } from './components/Isc2BadgeCard';
+import { BuilderPassportCard } from './components/BuilderPassportCard';
 import { ReceiptVoucherModal } from './components/ReceiptVoucherModal';
 import { BillingReceipt } from './types/billing';
 import { NotificationBellButton } from './components/NotificationBellButton';
@@ -171,9 +176,18 @@ import HpcQuantResearchTab from './components/HpcQuantResearchTab';
 import OidcCoreTab from './components/OidcCoreTab';
 import CloudRunMcpTab from './components/CloudRunMcpTab';
 import DoNotSabotageTab from './components/DoNotSabotageTab';
+import BandwidthEnhanceTab from './components/BandwidthEnhanceTab';
 import CloudflareMcpTab from './components/CloudflareMcpTab';
+import DictSgfTab from './components/DictSgfTab';
+import MonetizationHubTab from './components/MonetizationHubTab';
 import AndroidCliTab from './components/AndroidCliTab';
 import GooglePickerTab from './components/GooglePickerTab';
+import DigitalFinancingTab from './components/DigitalFinancingTab';
+import AgencyAgentsTab from './components/AgencyAgentsTab';
+import WebToolsTab from './components/WebToolsTab';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { useNotifications } from './context/NotificationContext';
+import { extractErrorMessage, safeJsonFetch, safeLocalStorageGet } from './lib/errorHandler';
 
 // Helper to format uptime from seconds
 const formatUptime = (seconds: number) => {
@@ -286,9 +300,10 @@ export default function App() {
   const [user, setUser] = useState<any>(null);
   const [token, setToken] = useState<string | null>(null);
   const [needsAuth, setNeedsAuth] = useState(true);
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'founder-creator' | 'governance-compliance' | 'eu-login' | 'oas-spec' | 'sith-love' | 'hpc-quant' | 'oidc-core' | 'cloud-run-mcp' | 'do-not-sabotage' | 'cloudflare-mcp' | 'android-cli' | 'google-picker' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'founder-creator' | 'governance-compliance' | 'eu-login' | 'oas-spec' | 'sith-love' | 'hpc-quant' | 'oidc-core' | 'cloud-run-mcp' | 'do-not-sabotage' | 'bandwidth-enhance' | 'agency-agents' | 'web-tools' | 'cloudflare-mcp' | 'dict-sgf' | 'monetize-projects' | 'android-cli' | 'digital-financing' | 'google-picker' | 'drive' | 'sheets' | 'looker-sheets' | 'gmail' | 'docs' | 'calendar' | 'settings' | 'forms' | 'keep' | 'contacts' | 'tasks' | 'bindplane' | 'quantum' | 'notifications' | 'billing' | 'jotform' | 'adk' | 'synthid' | 'synthid-manager' | 'fenceflow' | 'bob' | 'mintlify' | 'netwrix' | 'agent-skills' | 'atlassian' | 'workato' | 'opswat' | 'vertex-iam' | 'compute-v1' | 'mcp-toolbox' | 'google-maps' | 'walletkit-pay' | 'lighthouse' | 'aerodynamics' | 'qoder' | 'usercentrics' | 'gemina' | 'android-build' | 'meta-muse' | 'decisions-engine' | 'gemini-4-hydrogen' | 'cross-cloud' | 'eo131-assessment'>('dashboard');
   const [walletPaySeedUri, setWalletPaySeedUri] = useState<string>('');
   const [dashboardVoucher, setDashboardVoucher] = useState<BillingReceipt | null>(null);
+  const { notifyError, notifySuccess, notifyWarning } = useNotifications();
   const [amdProfile, setAmdProfile] = useState<{
     username: string;
     developerId: string;
@@ -296,10 +311,7 @@ export default function App() {
     reputation: string;
     primaryGpu: string;
     ingestedAt: string;
-  } | null>(() => {
-    const saved = localStorage.getItem('neoxz_amd_profile');
-    return saved ? JSON.parse(saved) : null;
-  });
+  } | null>(() => safeLocalStorageGet('neoxz_amd_profile', null));
 
   // State Snapshot & Recovery Engine
   const [isStateModalOpen, setIsStateModalOpen] = useState(false);
@@ -362,8 +374,11 @@ export default function App() {
       );
       await saveSnapshot(snapshot);
       showStateToast(`Quick save "${snapshot.name}" saved to sovereign ledger!`, 'success');
-    } catch (err: any) {
-      showStateToast(`Quick save failed: ${err.message}`, 'error');
+      notifySuccess('State Snapshot Saved', `"${snapshot.name}" saved to sovereign ledger.`, currentTab);
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save application snapshot.');
+      showStateToast(`Quick save failed: ${msg}`, 'error');
+      notifyError('Quick Save Failed', msg, currentTab);
     }
   };
 
@@ -589,7 +604,7 @@ export default function App() {
         }
       } catch (error) {
         console.warn("Could not retrieve custom AMD Profile from Firestore:", error);
-        setDbStatus('connected');
+        setDbStatus(isFirestoreTransientOfflineError(error) ? 'connecting' : 'error');
       }
     };
     testAndLoad();
@@ -621,6 +636,8 @@ export default function App() {
 
   useEffect(() => {
     if (!user || needsAuth) return;
+    let consecutiveFailures = 0;
+    let outageNotified = false;
 
     const fetchData = async () => {
       setIsRefreshing(true);
@@ -632,7 +649,21 @@ export default function App() {
           fetch('/api/maya/transactions')
         ]);
         
-        if (!metricsRes.ok || !eventsRes.ok || !depsRes.ok || !mayaRes.ok) return;
+        if (!metricsRes.ok || !eventsRes.ok || !depsRes.ok || !mayaRes.ok) {
+          consecutiveFailures += 1;
+          if (consecutiveFailures >= 3 && !outageNotified) {
+            outageNotified = true;
+            notifyWarning(
+              'Telemetry Sync Degraded',
+              'Live metrics endpoints returned an error response. Retrying automatically.',
+              'dashboard'
+            );
+          }
+          return;
+        }
+
+        consecutiveFailures = 0;
+        outageNotified = false;
 
         const metrics = await metricsRes.json().catch(() => ({}));
         const evts = await eventsRes.json().catch(() => []);
@@ -675,7 +706,16 @@ export default function App() {
         setDeployments(Array.isArray(deps) ? deps : []);
         setMayaTransactions(Array.isArray(mayaTxns) ? mayaTxns : []);
       } catch (err) {
+        consecutiveFailures += 1;
         console.warn("Failed to fetch live data", err);
+        if (consecutiveFailures >= 3 && !outageNotified) {
+          outageNotified = true;
+          notifyWarning(
+            'Telemetry Stream Offline',
+            extractErrorMessage(err, 'Unable to reach live backend telemetry endpoints.'),
+            'dashboard'
+          );
+        }
       } finally {
         setTimeout(() => setIsRefreshing(false), 500);
       }
@@ -726,6 +766,7 @@ export default function App() {
       }
     } catch (e) {
       console.warn("Failed to fetch metrics history", e);
+      notifyWarning('Telemetry History Unavailable', extractErrorMessage(e, 'Could not load historical chart metrics.'), 'dashboard');
     } finally {
       setIsLoadingChart(false);
     }
@@ -739,17 +780,20 @@ export default function App() {
   const handleGeneratePaymentLink = async () => {
     setIsGeneratingLink(true);
     try {
-      const res = await fetch('/api/maya/payment-link', {
+      const data = await safeJsonFetch<{ url?: string }>('/api/maya/payment-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount: 5000, reference: `INV-${Date.now()}` })
       });
-      const data = await res.json();
       if (data.url) {
         window.open(data.url, '_blank');
+        notifySuccess('Maya Checkout Created', 'Payment link generated and opened in a new tab.', 'dashboard');
+      } else {
+        notifyWarning('Payment Link Incomplete', 'Checkout succeeded but no redirect URL was returned by Maya.', 'dashboard');
       }
     } catch (err) {
       console.warn("Failed to generate payment link", err);
+      notifyError('Payment Link Failed', extractErrorMessage(err, 'Unable to create Maya payment link.'), 'dashboard');
     } finally {
       setIsGeneratingLink(false);
     }
@@ -780,9 +824,11 @@ export default function App() {
         timestamp: new Date()
       });
       setPdfSuccessMessage('NEOXZ Telemetry PDF report exported & downloaded successfully!');
+      notifySuccess('PDF Report Exported', 'NEOXZ Telemetry PDF report downloaded successfully.', 'dashboard');
       setTimeout(() => setPdfSuccessMessage(null), 4500);
     } catch (error) {
       console.error('Failed to export PDF report:', error);
+      notifyError('PDF Export Failed', extractErrorMessage(error, 'Failed to generate dashboard PDF report.'), 'dashboard');
     } finally {
       setTimeout(() => setIsExportingPdf(false), 600);
     }
@@ -792,17 +838,22 @@ export default function App() {
     try {
       const targetRows = filteredDeployments;
       if (targetRows.length === 0) {
-        setPdfSuccessMessage('No active deployment rows match the current filter to export.');
+        const msg = 'No active deployment rows match the current filter to export.';
+        setPdfSuccessMessage(msg);
+        notifyWarning('Nothing to Export', msg, 'dashboard');
         setTimeout(() => setPdfSuccessMessage(null), 4000);
         return;
       }
       const { rowCount, filename } = exportDeploymentsCsv(targetRows, {
         timestamp: new Date(),
       });
-      setPdfSuccessMessage(`Exported ${rowCount} deployment node(s) to CSV (${filename}).`);
+      const msg = `Exported ${rowCount} deployment node(s) to CSV (${filename}).`;
+      setPdfSuccessMessage(msg);
+      notifySuccess('CSV Export Complete', msg, 'dashboard');
       setTimeout(() => setPdfSuccessMessage(null), 4500);
     } catch (error) {
       console.error('Failed to export deployments CSV:', error);
+      notifyError('CSV Export Failed', extractErrorMessage(error, 'Unable to export deployment table to CSV.'), 'dashboard');
     }
   };
 
@@ -917,6 +968,13 @@ export default function App() {
             onClick={() => setCurrentTab('do-not-sabotage')} 
           />
           <NavItem 
+            icon={<Gauge className="w-5 h-5 text-cyan-400" />} 
+            label="Bandwidth Enhance" 
+            active={currentTab === 'bandwidth-enhance'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('bandwidth-enhance')} 
+          />
+          <NavItem 
             icon={<Zap className="w-5 h-5 text-orange-400" />} 
             label="Cloudflare Code Mode" 
             active={currentTab === 'cloudflare-mcp'} 
@@ -924,11 +982,46 @@ export default function App() {
             onClick={() => setCurrentTab('cloudflare-mcp')} 
           />
           <NavItem 
+            icon={<Landmark className="w-5 h-5 text-amber-400" />} 
+            label="DICT SGF Track B" 
+            active={currentTab === 'dict-sgf'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('dict-sgf')} 
+          />
+          <NavItem 
+            icon={<Banknote className="w-5 h-5 text-emerald-400" />} 
+            label="Monetize Projects" 
+            active={currentTab === 'monetize-projects'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('monetize-projects')} 
+          />
+          <NavItem 
             icon={<Smartphone className="w-5 h-5 text-lime-400" />} 
             label="Android CLI" 
             active={currentTab === 'android-cli'} 
             isOpen={isSidebarOpen} 
             onClick={() => setCurrentTab('android-cli')} 
+          />
+          <NavItem 
+            icon={<Rss className="w-5 h-5 text-amber-400" />} 
+            label="Digital Financing" 
+            active={currentTab === 'digital-financing'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('digital-financing')} 
+          />
+          <NavItem 
+            icon={<Workflow className="w-5 h-5 text-cyan-400" />} 
+            label="Agency Agents" 
+            active={currentTab === 'agency-agents'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('agency-agents')} 
+          />
+          <NavItem 
+            icon={<Globe className="w-5 h-5 text-emerald-400" />} 
+            label="Web Intelligence" 
+            active={currentTab === 'web-tools'} 
+            isOpen={isSidebarOpen} 
+            onClick={() => setCurrentTab('web-tools')} 
           />
           <NavItem 
             icon={<FolderSearch className="w-5 h-5 text-sky-400" />} 
@@ -1418,6 +1511,13 @@ export default function App() {
         {/* Dynamic Content Pane */}
         <div className="flex-1 overflow-y-auto p-6 lg:p-8">
           <div className="max-w-7xl mx-auto">
+            <React.Fragment key={currentTab}>
+            <ErrorBoundary
+              scope="tab"
+              tabName={currentTab}
+              onResetToDashboard={() => setCurrentTab('dashboard')}
+              onError={(err) => notifyError('Module Render Error', extractErrorMessage(err), currentTab)}
+            >
             {currentTab === 'dashboard' && (
               <div className="space-y-8">
                 {/* Page Title */}
@@ -1602,6 +1702,14 @@ export default function App() {
                       <span>DO_NOT_SABOTAGE</span>
                     </button>
                     <button
+                      onClick={() => setCurrentTab('bandwidth-enhance')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-cyan-400/30 whitespace-nowrap shrink-0"
+                      title="Bandwidth_Connection_Enhance.NeoXZ.EI — Measure First, Enhance Second"
+                    >
+                      <Gauge className="w-4 h-4 text-cyan-100" />
+                      <span>BANDWIDTH ENHANCE</span>
+                    </button>
+                    <button
                       onClick={() => setCurrentTab('cloudflare-mcp')}
                       className="flex items-center gap-2 px-4 py-2.5 bg-orange-700 hover:bg-orange-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-orange-400/30 whitespace-nowrap shrink-0"
                       title="Cloudflare Code Mode MCP — 2-Tool OpenAPI search() & execute() Sandbox"
@@ -1610,12 +1718,44 @@ export default function App() {
                       <span>CLOUDFLARE CODE MODE</span>
                     </button>
                     <button
+                      onClick={() => setCurrentTab('dict-sgf')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-amber-700 hover:bg-amber-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-amber-400/30 whitespace-nowrap shrink-0"
+                      title="DICT Startup Grant Fund 2026 — Track B Application Hub"
+                    >
+                      <Landmark className="w-4 h-4 text-amber-100" />
+                      <span>DICT SGF TRACK B</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('monetize-projects')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-emerald-400/30 whitespace-nowrap shrink-0"
+                      title="Monetize Projects Hub — Offers, HitPay/Maya/Wise Rails & PDF Invoices"
+                    >
+                      <Banknote className="w-4 h-4 text-emerald-100" />
+                      <span>MONETIZE PROJECTS</span>
+                    </button>
+                    <button
                       onClick={() => setCurrentTab('android-cli')}
                       className="flex items-center gap-2 px-4 py-2.5 bg-lime-700 hover:bg-lime-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-lime-400/30 whitespace-nowrap shrink-0"
                       title="Google Android CLI (http://goo.gle/download_cli) — Terminal SDK, AVD & Agent Skills"
                     >
                       <Smartphone className="w-4 h-4 text-lime-100" />
                       <span>ANDROID CLI</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('digital-financing')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-amber-700 hover:bg-amber-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-amber-400/30 whitespace-nowrap shrink-0"
+                      title="Digital Financing Taskforce — Bullion Banking, Gold IRA & Gemini 4 Collaboration"
+                    >
+                      <Rss className="w-4 h-4 text-amber-100" />
+                      <span>DIGITAL FINANCING</span>
+                    </button>
+                    <button
+                      onClick={() => setCurrentTab('agency-agents')}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer border border-cyan-400/30 whitespace-nowrap shrink-0"
+                      title="Agency Agents Orchestrator (msitarzewski/agency-agents) — 10 Disciplines, 20 Roles & Work Packets"
+                    >
+                      <Workflow className="w-4 h-4 text-cyan-100" />
+                      <span>AGENCY AGENTS</span>
                     </button>
 
                     <div className="flex items-center gap-3 px-4 py-2 bg-indigo-500/10 border border-indigo-500/20 rounded-lg">
@@ -2709,6 +2849,12 @@ export default function App() {
                   {/* ISC2 Candidate Verified Credential Card */}
                   <Isc2BadgeCard className="md:col-span-2" />
 
+                  {/* AI Studio 2026 Builder Passport Credential Card */}
+                  <BuilderPassportCard
+                    className="md:col-span-2"
+                    onNavigateToFounder={() => setCurrentTab('founder-creator')}
+                  />
+
                   {/* AMD Developer Profile Ingestion Card */}
                   <div className="glass-panel border border-white/10 rounded-xl p-6 space-y-4 md:col-span-2">
                     <div className="flex items-center justify-between border-b border-white/5 pb-2">
@@ -3118,8 +3264,23 @@ export default function App() {
                 onNavigateToTab={(tab) => setCurrentTab(tab as any)}
               />
             )}
+            {currentTab === 'bandwidth-enhance' && (
+              <BandwidthEnhanceTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
             {currentTab === 'cloudflare-mcp' && (
               <CloudflareMcpTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'dict-sgf' && (
+              <DictSgfTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'monetize-projects' && (
+              <MonetizationHubTab
                 onNavigateToTab={(tab) => setCurrentTab(tab as any)}
               />
             )}
@@ -3128,6 +3289,23 @@ export default function App() {
                 onNavigateToTab={(tab) => setCurrentTab(tab as any)}
               />
             )}
+            {currentTab === 'digital-financing' && (
+              <DigitalFinancingTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'agency-agents' && (
+              <AgencyAgentsTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            {currentTab === 'web-tools' && (
+              <WebToolsTab
+                onNavigateToTab={(tab) => setCurrentTab(tab as any)}
+              />
+            )}
+            </ErrorBoundary>
+            </React.Fragment>
           </div>
         </div>
 

@@ -523,6 +523,64 @@ function decodeSafe(val: string): string {
   }
 }
 
+function safeParseOrigin(raw: string): string {
+  if (!raw || typeof raw !== "string") return "";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
+}
+
+export function isAllowedOrigin(originHeader: string, req?: Request): boolean {
+  if (!originHeader) return true;
+  try {
+    const originUrl = new URL(originHeader);
+    const host = originUrl.host.toLowerCase();
+
+    if (req) {
+      const currentHost = String(req.headers["host"] || "").toLowerCase().trim();
+      const fwdHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].toLowerCase().trim();
+      if (host === currentHost || (fwdHost && host === fwdHost)) {
+        return true;
+      }
+    }
+
+    if (
+      host === "localhost" ||
+      host.startsWith("localhost:") ||
+      host === "127.0.0.1" ||
+      host.startsWith("127.0.0.1:") ||
+      host === "0.0.0.0" ||
+      host.startsWith("0.0.0.0:")
+    ) {
+      return true;
+    }
+
+    if (
+      host.endsWith(".run.app") ||
+      host === "aistudio.google.com" ||
+      host.endsWith(".google.com") ||
+      host === "makersuite.google.com"
+    ) {
+      return true;
+    }
+
+    if (
+      host === "neoxz.com" ||
+      host.endsWith(".neoxz.com") ||
+      host === "neoxz-engineering-inc.pages.dev" ||
+      host.endsWith(".pages.dev")
+    ) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const PUBLIC_BOOTSTRAP_PATHS = new Set([
   "/api/health",
   "/api/auth/challenge",
@@ -535,9 +593,18 @@ export function requireSovereignPrincipal(req: Request, res: Response, next: Nex
     return next();
   }
 
-  // Block cross-site state-changing requests outright
+  // Block cross-site state-changing requests outright unless originating from an authorized domain (e.g. AI Studio iframe)
   const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
-  if (secFetchSite === "cross-site" && req.method !== "GET" && req.method !== "HEAD") {
+  const originHeader = String(req.headers["origin"] || "");
+  const refererHeader = String(req.headers["referer"] || "");
+  const effectiveOrigin = originHeader || safeParseOrigin(refererHeader);
+
+  if (
+    secFetchSite === "cross-site" &&
+    req.method !== "GET" &&
+    req.method !== "HEAD" &&
+    !isAllowedOrigin(effectiveOrigin, req)
+  ) {
     blockedUnauthorizedCount++;
     recordAudit({
       category: "UNAUTHORIZED_ACCESS",
@@ -545,7 +612,7 @@ export function requireSovereignPrincipal(req: Request, res: Response, next: Nex
       route: req.path,
       method: req.method,
       sourceIp: getClientIp(req),
-      detail: `Blocked cross-site ${req.method} attempt (Sec-Fetch-Site: cross-site).`,
+      detail: `Blocked cross-site ${req.method} attempt (Sec-Fetch-Site: cross-site from ${effectiveOrigin || 'unknown'}).`,
     });
     return res.status(403).json({
       error: "NEOXZ_CROSS_SITE_BLOCKED",
@@ -690,11 +757,13 @@ export function registerSovereignSecurityRoutes(app: Express) {
       });
     }
 
-    // Reject cross-site requests from initiating a Sovereign challenge session
+    // Validate Origin for Sovereign challenge session (allows same-host, Cloud Run, and Google AI Studio iframe previews)
     const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
     const originHeader = String(req.headers["origin"] || "");
-    const hostHeader = String(req.headers["host"] || "");
-    if (secFetchSite === "cross-site") {
+    const refererHeader = String(req.headers["referer"] || "");
+    const effectiveOrigin = originHeader || safeParseOrigin(refererHeader);
+
+    if (effectiveOrigin && !isAllowedOrigin(effectiveOrigin, req)) {
       blockedUnauthorizedCount++;
       recordAudit({
         category: "UNAUTHORIZED_ACCESS",
@@ -702,34 +771,28 @@ export function registerSovereignSecurityRoutes(app: Express) {
         route: req.path,
         method: req.method,
         sourceIp,
-        detail: "Blocked cross-site Sovereign Node challenge request.",
+        detail: `Rejected Sovereign Node challenge request from unauthorized origin: ${effectiveOrigin}.`,
+      });
+      return res.status(403).json({
+        error: "NEOXZ_UNAUTHORIZED_ORIGIN",
+        message: "Sovereign Node handshake must originate from an authorized NEOXZ Core or AI Studio origin.",
+      });
+    }
+
+    if (secFetchSite === "cross-site" && !isAllowedOrigin(effectiveOrigin, req)) {
+      blockedUnauthorizedCount++;
+      recordAudit({
+        category: "UNAUTHORIZED_ACCESS",
+        severity: "critical",
+        route: req.path,
+        method: req.method,
+        sourceIp,
+        detail: "Blocked untrusted cross-site Sovereign Node challenge request.",
       });
       return res.status(403).json({
         error: "NEOXZ_CROSS_SITE_BLOCKED",
-        message: "Sovereign Node handshake must originate from the NEOXZ Core origin.",
+        message: "Sovereign Node handshake must originate from an authorized origin.",
       });
-    }
-    if (originHeader && hostHeader) {
-      try {
-        const originHost = new URL(originHeader).host;
-        if (originHost !== hostHeader) {
-          blockedUnauthorizedCount++;
-          recordAudit({
-            category: "UNAUTHORIZED_ACCESS",
-            severity: "critical",
-            route: req.path,
-            method: req.method,
-            sourceIp,
-            detail: `Origin host mismatch (${originHost} !== ${hostHeader}).`,
-          });
-          return res.status(403).json({
-            error: "NEOXZ_ORIGIN_MISMATCH",
-            message: "Origin header mismatch detected.",
-          });
-        }
-      } catch {
-        return res.status(400).json({ error: "NEOXZ_INVALID_ORIGIN", message: "Invalid Origin header." });
-      }
     }
 
     // Optional sovereign passphrase guard if configured in server environment

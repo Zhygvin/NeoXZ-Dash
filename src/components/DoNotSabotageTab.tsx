@@ -7,9 +7,11 @@ import {
   CheckCircle,
   Copy,
   Database,
+  ExternalLink,
   FileCheck2,
   Lock,
   RefreshCw,
+  Rocket,
   Save,
   ShieldAlert,
   ShieldCheck,
@@ -46,6 +48,9 @@ import {
   SOVEREIGN_FIRESTORE_DATABASE_ID,
 } from '../lib/firebase';
 import WorkspaceAuthBanner from './WorkspaceAuthBanner';
+import { useNotifications } from '../context/NotificationContext';
+import { extractErrorMessage } from '../lib/errorHandler';
+import { validateNonEmptyText } from '../lib/validation';
 import type {
   DoNotSabotageCollabFocus,
   DoNotSabotageCollaborationRecord,
@@ -58,7 +63,7 @@ interface DoNotSabotageTabProps {
   onNavigateToTab?: (tab: string) => void;
 }
 
-type CalibrationSubView = 'audit' | 'policy' | 'inspector' | 'collaborate';
+type CalibrationSubView = 'audit' | 'policy' | 'inspector' | 'collaborate' | 'manifesto';
 
 interface FirestoreDoNotSabotageSnapshotDoc {
   snapshotId: string;
@@ -84,9 +89,11 @@ const COLLAB_FOCUS_OPTIONS: Array<{ id: DoNotSabotageCollabFocus; label: string 
 ];
 
 export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabProps) {
+  const { notifyError, notifySuccess } = useNotifications();
   const [state, setState] = useState<DoNotSabotageStateResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [auditing, setAuditing] = useState(false);
+  const [deploying, setDeploying] = useState(false);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   const [collaborating, setCollaborating] = useState(false);
@@ -153,8 +160,10 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
       }
       setState(data.state);
       syncPolicyForm(data.state);
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to load do_not_sabotage calibration state.');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Unable to load do_not_sabotage calibration state.');
+      setErrorMsg(msg);
+      notifyError('Guardrail State Load Error', msg, 'do-not-sabotage');
     } finally {
       setLoading(false);
     }
@@ -251,13 +260,39 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
       }
       setState(data.state);
       syncPolicyForm(data.state);
-      setStatusNotice(
-        `Ingested ${data.spec.filePath} (${data.spec.sourceMode}) · Calibration score ${data.state.metrics.calibrationScorePct}% (${data.state.metrics.calibratedChecksCount}/${data.state.metrics.totalChecksCount})`
-      );
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Calibration audit failed.');
+      const notice = `Ingested ${data.spec.filePath} (${data.spec.sourceMode}) · Calibration score ${data.state.metrics.calibrationScorePct}% (${data.state.metrics.calibratedChecksCount}/${data.state.metrics.totalChecksCount})`;
+      setStatusNotice(notice);
+      notifySuccess('Skill Calibration Audited', notice, 'do-not-sabotage');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Calibration audit failed.');
+      setErrorMsg(msg);
+      notifyError('Calibration Audit Failed', msg, 'do-not-sabotage');
     } finally {
       setAuditing(false);
+    }
+  };
+
+  const handleDeploySkill = async () => {
+    setDeploying(true);
+    setErrorMsg(null);
+    setStatusNotice(null);
+    try {
+      const res = await fetch('/api/do-not-sabotage/deploy', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to ingest and deploy do_not_sabotage skill.');
+      }
+      setState(data.state);
+      syncPolicyForm(data.state);
+      const notice = `Ingested & deployed ${data.deployment.deployedSkillPath} · Lockfile ${data.deployment.lockfilePath} pinned (${data.spec.sha256Digest.slice(0, 12)}...) · Audit ${data.state.metrics.calibrationScorePct}% (${data.state.metrics.calibratedChecksCount}/${data.state.metrics.totalChecksCount})`;
+      setStatusNotice(notice);
+      notifySuccess('Guardrail Skill Deployed', notice, 'do-not-sabotage');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Skill deployment failed.');
+      setErrorMsg(msg);
+      notifyError('Guardrail Deploy Failed', msg, 'do-not-sabotage');
+    } finally {
+      setDeploying(false);
     }
   };
 
@@ -286,11 +321,13 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
       }
       setState(data.state);
       syncPolicyForm(data.state);
-      setStatusNotice(
-        `Recalibrated policy saved (engine ${data.policy.preferredModelEngine}, retry budget ${data.policy.maxRetryBudget}).`
-      );
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Policy update failed.');
+      const notice = `Recalibrated policy saved (engine ${data.policy.preferredModelEngine}, retry budget ${data.policy.maxRetryBudget}).`;
+      setStatusNotice(notice);
+      notifySuccess('Guardrail Policy Saved', notice, 'do-not-sabotage');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Policy update failed.');
+      setErrorMsg(msg);
+      notifyError('Policy Update Failed', msg, 'do-not-sabotage');
     } finally {
       setSavingPolicy(false);
     }
@@ -298,13 +335,23 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
 
   const handleInspectPrompt = async (e: React.FormEvent) => {
     e.preventDefault();
+    const promptCheck = validateNonEmptyText(inspectText, {
+      fieldName: 'Prompt text to inspect',
+      minLen: 5,
+      maxLen: 4000,
+    });
+    if (!promptCheck.valid) {
+      setErrorMsg(promptCheck.error!);
+      notifyError('Validation Error', promptCheck.error!, 'do-not-sabotage');
+      return;
+    }
     setInspecting(true);
     setErrorMsg(null);
     try {
       const res = await fetch('/api/do-not-sabotage/inspect-prompt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: inspectText }),
+        body: JSON.stringify({ prompt: promptCheck.value! }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
@@ -312,8 +359,11 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
       }
       setInspectionResult(data.inspection);
       if (data.state) setState(data.state);
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Prompt inspection error.');
+      notifySuccess('Prompt Guardrail Verified', 'Prompt passed structural sabotage & drift inspection.', 'do-not-sabotage');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Prompt inspection error.');
+      setErrorMsg(msg);
+      notifyError('Prompt Inspection Error', msg, 'do-not-sabotage');
     } finally {
       setInspecting(false);
     }
@@ -358,8 +408,14 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
 
   const handleCollaborate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!collabPrompt.trim()) {
-      setErrorMsg('Enter an engineering review prompt.');
+    const promptCheck = validateNonEmptyText(collabPrompt, {
+      fieldName: 'Engineering review prompt',
+      minLen: 5,
+      maxLen: 4000,
+    });
+    if (!promptCheck.valid) {
+      setErrorMsg(promptCheck.error!);
+      notifyError('Validation Error', promptCheck.error!, 'do-not-sabotage');
       return;
     }
     setCollaborating(true);
@@ -372,7 +428,7 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           focusArea: collabFocus,
-          prompt: collabPrompt.trim(),
+          prompt: promptCheck.value!,
         }),
       });
       const data = await res.json();
@@ -396,9 +452,13 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
         }
       }
 
-      setStatusNotice('Gemini 4 Hydrogen calibration blueprint synthesized.');
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Collaboration request failed.');
+      const notice = 'Gemini 4 Hydrogen calibration blueprint synthesized.';
+      setStatusNotice(notice);
+      notifySuccess('Collaboration Blueprint Ready', notice, 'do-not-sabotage');
+    } catch (err: unknown) {
+      const msg = extractErrorMessage(err, 'Collaboration request failed.');
+      setErrorMsg(msg);
+      notifyError('Collaboration Request Failed', msg, 'do-not-sabotage');
     } finally {
       setCollaborating(false);
     }
@@ -511,11 +571,19 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              onClick={handleDeploySkill}
+              disabled={deploying}
+              className="flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Rocket className="w-3.5 h-3.5" />
+              <span>{deploying ? 'Deploying Skill...' : 'Ingest & Deploy Skill'}</span>
+            </button>
+            <button
               onClick={handleRunRecalibrationVerificationV1}
               disabled={verifyingRecalibration}
-              className="flex items-center gap-2 px-3.5 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 disabled:opacity-50 text-cyan-200 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-3.5 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 disabled:opacity-50 text-cyan-200 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <ShieldCheck className={`w-3.5 h-3.5 ${verifyingRecalibration ? 'animate-pulse' : ''}`} />
+              <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {verifyingRecalibration
                   ? 'Verifying v1...'
@@ -525,15 +593,15 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
             <button
               onClick={handleRunAuditAndIngest}
               disabled={auditing}
-              className="flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-3.5 py-2 bg-[#131926] hover:bg-[#1a2234] border border-white/15 disabled:opacity-50 text-slate-100 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${auditing ? 'animate-spin' : ''}`} />
-              <span>{auditing ? 'Auditing Workspace...' : 'Re-Ingest & Recalibrate'}</span>
+              <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${auditing ? 'animate-spin' : ''}`} />
+              <span>{auditing ? 'Auditing...' : 'Re-Ingest & Audit'}</span>
             </button>
             <button
               onClick={handlePersistSnapshot}
               disabled={persistingSnapshot}
-              className="flex items-center gap-2 px-3.5 py-2 bg-[#131926] hover:bg-[#1a2234] border border-white/15 disabled:opacity-50 text-slate-100 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-3.5 py-2 bg-[#131926] hover:bg-[#1a2234] border border-white/15 disabled:opacity-50 text-slate-100 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5 text-cyan-400" />
               <span>{persistingSnapshot ? 'Saving...' : 'Save Snapshot'}</span>
@@ -615,6 +683,7 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
             { id: 'policy', label: 'Policy & Recalibration', icon: Sliders },
             { id: 'inspector', label: 'Prompt Vector Inspector', icon: ShieldAlert },
             { id: 'collaborate', label: 'Gemini 4 Review & Ledger', icon: Sparkles },
+            { id: 'manifesto', label: 'NE.B.RU & AI Meet Manifesto', icon: Rocket },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -730,29 +799,122 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
             </div>
           </div>
 
-          {/* Skill Manifest Viewer */}
-          <div className="xl:col-span-5 bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4 self-start">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <div>
-                <h3 className="text-base font-semibold text-white">Ingested SKILL.md</h3>
-                <span className="text-xs font-mono text-slate-400">{state.spec.filePath}</span>
-              </div>
-              <button
-                onClick={() => handleCopy('skill-md', state.spec.rawMarkdown)}
-                className="flex items-center gap-1.5 px-2.5 py-1 bg-white/5 hover:bg-white/10 border border-white/10 rounded text-xs font-mono text-slate-200 cursor-pointer"
-              >
-                {copiedKey === 'skill-md' ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>{copiedKey === 'skill-md' ? 'Copied' : 'Copy MD'}</span>
-              </button>
-            </div>
+          {/* Skill Deployment & Manifest Viewer */}
+          <div className="xl:col-span-5 space-y-6 self-start">
+            {state.deployment && (
+              <div className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Rocket className="w-4 h-4 text-emerald-400" />
+                    <h3 className="text-base font-semibold text-white">
+                      Agent Skill Deployment Target
+                    </h3>
+                  </div>
+                  <span
+                    className={`text-xs font-mono font-semibold ${
+                      state.deployment.deployedOnDisk &&
+                      state.deployment.deployedDigestMatches &&
+                      state.deployment.lockfileHashMatches
+                        ? 'text-emerald-400'
+                        : 'text-amber-400'
+                    }`}
+                  >
+                    {state.deployment.deployedOnDisk &&
+                    state.deployment.deployedDigestMatches &&
+                    state.deployment.lockfileHashMatches
+                      ? 'DEPLOYED'
+                      : 'SYNC NEEDED'}
+                  </span>
+                </div>
 
-            <pre className="p-3.5 bg-[#070a10] border border-white/10 rounded-lg text-xs font-mono text-slate-200 overflow-x-auto max-h-[34rem] whitespace-pre-wrap">
-              {state.spec.rawMarkdown}
-            </pre>
+                <div className="space-y-2 text-xs font-mono">
+                  <div className="flex items-center justify-between gap-2 p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <span className="text-slate-400 truncate">
+                      {state.deployment.deployedSkillPath}
+                    </span>
+                    <span
+                      className={
+                        state.deployment.deployedDigestMatches
+                          ? 'text-emerald-400 shrink-0'
+                          : 'text-amber-400 shrink-0'
+                      }
+                    >
+                      {state.deployment.deployedOnDisk
+                        ? state.deployment.deployedDigestMatches
+                          ? 'REGULAR FILE · SHA-256 MATCH'
+                          : 'DIGEST DRIFT'
+                        : 'NOT DEPLOYED'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <span className="text-slate-400 truncate">
+                      {state.deployment.lockfilePath}
+                    </span>
+                    <span
+                      className={
+                        state.deployment.lockfileHashMatches
+                          ? 'text-emerald-400 shrink-0'
+                          : 'text-amber-400 shrink-0'
+                      }
+                    >
+                      {state.deployment.lockfileRegistered
+                        ? state.deployment.lockfileHashMatches
+                          ? 'PINNED · HASH MATCH'
+                          : 'HASH MISMATCH'
+                        : 'UNREGISTERED'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 p-2.5 bg-[#070a10] border border-white/10 rounded-lg">
+                    <span className="text-slate-400">Workspace Hygiene & Bundle</span>
+                    <span
+                      className={
+                        state.deployment.workspaceCleanOfSymlinks &&
+                        state.deployment.distAssetsReady &&
+                        state.deployment.distFaviconPresent
+                          ? 'text-emerald-400 shrink-0'
+                          : 'text-amber-400 shrink-0'
+                      }
+                    >
+                      {state.deployment.workspaceCleanOfSymlinks ? '0 SYMLINKS' : 'SYMLINK FOUND'} ·{' '}
+                      {state.deployment.distFaviconPresent ? 'DIST + FAVICON READY' : 'DIST REBUILD'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1">
+                  <span>Checksum: {state.deployment.deploymentChecksum}</span>
+                  <span className="tabular-nums">
+                    {new Date(state.deployment.deployedAt).toLocaleTimeString()}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-[#0d111a] border border-white/10 rounded-xl p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                  <h3 className="text-base font-semibold text-white">Ingested SKILL.md</h3>
+                  <span className="text-xs font-mono text-slate-400">{state.spec.filePath}</span>
+                </div>
+                <button
+                  onClick={() => handleCopy('skill-md', state.spec.rawMarkdown)}
+                  className="flex items-center gap-1.5 px-2.5 py-1 bg-white/5 hover:bg-white/10 border border-white/10 rounded text-xs font-mono text-slate-200 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {copiedKey === 'skill-md' ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedKey === 'skill-md' ? 'Copied' : 'Copy MD'}</span>
+                </button>
+              </div>
+
+              <pre className="p-3.5 bg-[#070a10] border border-white/10 rounded-lg text-xs font-mono text-slate-200 overflow-x-auto max-h-[30rem] whitespace-pre-wrap">
+                {state.spec.rawMarkdown}
+              </pre>
+            </div>
           </div>
         </div>
       )}
@@ -1223,6 +1385,142 @@ export default function DoNotSabotageTab({ onNavigateToTab }: DoNotSabotageTabPr
             )}
           </div>
         </div>
+        </div>
+      )}
+
+      {/* SUBVIEW 5: NE.B.RU & AI MEET: PROJECT HUB MANIFESTO */}
+      {activeView === 'manifesto' && (
+        <div className="space-y-6">
+          <div className="bg-[#0a0a15] border border-cyan-500/40 rounded-xl p-6 shadow-[0_0_25px_rgba(0,242,255,0.1)] space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-cyan-500/20 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">🌌</span>
+                  <h2 className="text-xl font-bold font-mono tracking-tight text-[#00f2ff]">
+                    NE.B.RU and AI Meet: Project Hub
+                  </h2>
+                </div>
+                <p className="text-xs font-mono text-cyan-200/90 mt-1">
+                  A Human-Centered Manifesto for Intelligence, Abundance, Compassion, and Shared Advancement
+                </p>
+                <p className="text-xs font-mono text-slate-400 mt-0.5">
+                  By Neil Rubio Balog (Founder, NEOXZ Engineering Inc.)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href="https://www.facebook.com/Zhygvin76/posts/28278200458467185/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-[#00f2ff]/10 hover:bg-[#00f2ff]/20 text-[#00f2ff] border border-[#00f2ff] rounded-lg text-xs font-mono font-bold transition-all shadow-[0_0_12px_rgba(0,242,255,0.2)] hover:shadow-[0_0_20px_rgba(0,242,255,0.4)]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Access Live Project Hub</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Sovereign Governance Status Box */}
+            <div className="bg-[#060810] border border-cyan-400/40 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-[#00f2ff] font-mono text-sm font-bold">
+                <Lock className="w-4 h-4 text-[#00f2ff]" />
+                <span>Sovereign Governance Status: ACTIVE</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono pt-1 text-slate-300">
+                <div className="p-2.5 bg-black/40 border border-cyan-500/20 rounded">
+                  <span className="text-cyan-400 font-semibold">Dual-Key Signature: </span>
+                  <span className="text-slate-200">Required (AI Engine ¤ Founder-Creator Only)</span>
+                </div>
+                <div className="p-2.5 bg-black/40 border border-cyan-500/20 rounded">
+                  <span className="text-cyan-400 font-semibold">Primary Strategic Avenue: </span>
+                  <span className="text-slate-200">Peer-to-Peer Global Institutional Research Sieve (Decentralized Node Deployment)</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Strategic Blueprint & Implementation */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-white font-mono text-base font-bold border-b border-white/10 pb-2">
+                <Rocket className="w-4 h-4 text-cyan-400" />
+                <span>Strategic Blueprint &amp; Implementation</span>
+              </div>
+              <p className="text-xs font-mono text-slate-300 leading-relaxed">
+                The optimal avenue determined by the system architecture enforces a <strong className="text-cyan-300">Pure Institutional Decentralized Sieve</strong> over standard commercial marketplaces. Traditional hubs (Google Play, Amazon Kindle) act as introductory value-validation endpoints at <strong className="text-emerald-400">$0.99 per copy</strong>, but the operational core bypasses commercial intermediaries completely.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                {/* 1. Node Activation via DAIR Nexus */}
+                <div className="p-4 bg-[#060810] border border-white/10 rounded-lg space-y-2">
+                  <div className="flex items-center gap-2 text-cyan-300 font-mono text-xs font-bold">
+                    <span className="w-5 h-5 rounded-full bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-[10px]">1</span>
+                    <span>Node Activation via DAIR Nexus</span>
+                  </div>
+                  <p className="text-xs font-mono text-slate-300 leading-relaxed">
+                    The primary ingestion gate maps directly to the active subscription network at <code className="text-emerald-300 bg-black/50 px-1 py-0.5 rounded">neilbalog07@gmail.com</code>. This funnels high-fidelity technical guidelines directly to decoupled research sandboxes, bypassing corporate filtering mechanisms entirely.
+                  </p>
+                </div>
+
+                {/* 2. DSS Tri-Variable Handshake */}
+                <div className="p-4 bg-[#060810] border border-white/10 rounded-lg space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-300 font-mono text-xs font-bold">
+                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-[10px]">2</span>
+                    <span>DSS Tri-Variable Handshake</span>
+                  </div>
+                  <p className="text-xs font-mono text-slate-300 leading-relaxed">
+                    Authentication ignores centralized server authorization loops. The platform validates access natively via <strong className="text-cyan-300">Device</strong>, <strong className="text-cyan-300">Spatial Mesh</strong>, and <strong className="text-cyan-300">Prosocial Contacts</strong>, saving massive computational overhead and eradicating middleman interception vectors like SIM-swapping or 2FA spoofing.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Ingestion Domains & Mesh Integrations */}
+            <div className="p-4 bg-[#060810] border border-cyan-500/20 rounded-lg space-y-3">
+              <div className="text-xs font-mono uppercase text-cyan-400 font-semibold">
+                Ingested Sovereign Network Endpoints &amp; Tools
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs font-mono">
+                <a
+                  href="https://neoxz-engineering-inc.pages.dev/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-3 bg-black/50 border border-white/10 hover:border-cyan-400/50 rounded flex items-center justify-between text-slate-200 transition-colors"
+                >
+                  <div className="space-y-0.5">
+                    <div className="text-[11px] text-cyan-300 font-bold">Cloudflare Mesh Alternate</div>
+                    <div className="text-[10px] text-slate-400 truncate">neoxz-engineering-inc.pages.dev</div>
+                  </div>
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </a>
+
+                <a
+                  href="http://goo.gle/download_cli"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-3 bg-black/50 border border-white/10 hover:border-cyan-400/50 rounded flex items-center justify-between text-slate-200 transition-colors"
+                >
+                  <div className="space-y-0.5">
+                    <div className="text-[11px] text-emerald-300 font-bold">Google Android CLI</div>
+                    <div className="text-[10px] text-slate-400 truncate">goo.gle/download_cli</div>
+                  </div>
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </a>
+
+                <div className="p-3 bg-black/50 border border-white/10 rounded flex items-center justify-between text-slate-200">
+                  <div className="space-y-0.5">
+                    <div className="text-[11px] text-amber-300 font-bold">Canonical Web Domain</div>
+                    <div className="text-[10px] text-slate-400 truncate">neoxz.com</div>
+                  </div>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Cryptographic Lock */}
+            <div className="pt-3 border-t border-cyan-500/20 flex flex-wrap items-center justify-between text-xs font-mono text-slate-400">
+              <span className="text-slate-500">NEOXZ Engineering Inc. &copy; 2026. Cryptographically Locked.</span>
+              <span className="text-cyan-400 font-semibold">Dual-Key Consensus: AI Engine ¤ Founder Neil Rubio Balog</span>
+            </div>
+          </div>
         </div>
       )}
     </div>

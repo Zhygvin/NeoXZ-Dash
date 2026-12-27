@@ -1,5 +1,7 @@
 export type NotificationCategory = 'important_event' | 'new_feature' | 'recommendation';
 
+export type NotificationSeverity = 'info' | 'success' | 'warning' | 'error';
+
 export type RealtimeConnectionStatus =
   | 'connecting'
   | 'connected'
@@ -12,6 +14,7 @@ export interface AppNotification {
   title: string;
   message: string;
   category: NotificationCategory;
+  severity?: NotificationSeverity;
   read: boolean;
   timestamp: string;
   linkTab?: string;
